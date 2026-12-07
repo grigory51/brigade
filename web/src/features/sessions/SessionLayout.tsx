@@ -38,6 +38,7 @@ import {
   Session,
   SessionExecutionPolicy,
   SessionKind,
+  SessionMode,
 } from "@/api/gen/brigade/v1/session_pb";
 import { useAuth } from "@/features/auth/AuthContext";
 import { kindLabel, sessionRoute } from "@/lib/term/format";
@@ -74,7 +75,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { ShellPanel } from "@/features/terminal/ShellPanel";
-import { CreateSessionDialog } from "./CreateSessionDialog";
+import { CreateSessionDialog } from "./CreateSessionDialog/CreateSessionDialog";
 import { SessionPalette } from "./SessionPalette";
 import { isSessionGroupExpanded, sessionDateLabel, sessionListGroups, sessionListTitle } from "./session-list";
 import { EnvironmentSwitcher } from "@/features/desktop/EnvironmentSwitcher";
@@ -84,6 +85,12 @@ import {
 } from "./SessionHeaderSlot";
 
 type LoadState = "loading" | "ready" | "error";
+type ArchiveStage = "checking" | "updating" | "archiving";
+const archiveProgress: Record<ArchiveStage, string> = {
+  checking: "Проверяем среду агента…",
+  updating: "Обновляем контейнер перед архивацией…",
+  archiving: "Агент готовит пересказ, сохраняем историю и останавливаем контейнер.",
+};
 const COLLAPSED_GROUPS_KEY = "brigade.sessions.collapsedGroups";
 
 function loadCollapsedGroups(userId: string): ReadonlySet<string> {
@@ -155,11 +162,10 @@ export function SessionLayout() {
   const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(
     new Set(),
   );
-  // archivingIds — сессии, архивация которых сейчас идёт. Как deletingIds: архивация
-  // делает recap-turn (несколько секунд) и останавливает контейнер, поэтому её надо
-  // показать блокирующим оверлеем открытой сессии, а не молчаливым фоном.
-  const [archivingIds, setArchivingIds] = useState<ReadonlySet<string>>(
-    new Set(),
+  // Один pending охватывает проверку, обновление окружения и архивацию.
+  const archiveStagesRef = useRef(new Map<string, ArchiveStage>());
+  const [archiveStages, setArchiveStages] = useState<ReadonlyMap<string, ArchiveStage>>(
+    new Map(),
   );
 
   useEffect(() => {
@@ -290,12 +296,22 @@ export function SessionLayout() {
 
   const onArchive = useCallback(
     async (id: string) => {
-      if (renamingIdsRef.current.has(id)) return;
-      // Архивация зовёт агента за recap (несколько секунд) и останавливает контейнер —
-      // как удаление, показываем блокирующий оверлей открытой сессии (archivingIds),
-      // иначе recap-turn лишь мигает индикатором «агент в фоне» и сессия молча исчезает.
-      setArchivingIds((prev) => new Set(prev).add(id));
+      if (renamingIdsRef.current.has(id) || archiveStagesRef.current.has(id)) return;
+      const setStage = (stage: ArchiveStage) => {
+        archiveStagesRef.current.set(id, stage);
+        setArchiveStages(new Map(archiveStagesRef.current));
+      };
+      setStage("checking");
       try {
+        // Список может отставать от сервера: проверяем версию непосредственно перед операцией.
+        const { session } = await sessionClient.get({ sessionId: id });
+        if (!session) throw new Error("Session not found");
+        if (session.kind === SessionKind.ACP && session.mode === SessionMode.DOCKER &&
+            session.executionPolicy !== SessionExecutionPolicy.ON_DEMAND && session.agentOutdated) {
+          setStage("updating");
+          await sessionClient.reloadAgent({ sessionId: id });
+        }
+        setStage("archiving");
         await sessionClient.archive({ sessionId: id });
         setSessions((prev) => prev.filter((s) => s.id !== id));
         toast.success("Сессия в архиве");
@@ -304,20 +320,21 @@ export function SessionLayout() {
           navigate("/archive");
         }
       } catch (err) {
+        const message = archiveStagesRef.current.get(id) === "updating"
+          ? "Не удалось обновить контейнер. Архивация не началась."
+          : "Не удалось архивировать сессию";
         toast.error(
           err instanceof ConnectError
-            ? err.rawMessage
-            : "Не удалось архивировать сессию",
+            ? `${message} ${err.rawMessage}`
+            : message,
         );
+        void load(true);
       } finally {
-        setArchivingIds((prev) => {
-          const next = new Set(prev);
-          next.delete(id);
-          return next;
-        });
+        archiveStagesRef.current.delete(id);
+        setArchiveStages(new Map(archiveStagesRef.current));
       }
     },
-    [navigate],
+    [load, navigate],
   );
 
   // reloadingId — сессия, чей ACP-агент сейчас перезапускается на актуальном окружении.
@@ -479,12 +496,12 @@ export function SessionLayout() {
                                 business={s.executionPolicy === SessionExecutionPolicy.ON_DEMAND}
                                 busy={
                                   deletingIds.has(s.id) ||
-                                  archivingIds.has(s.id) ||
+                                  archiveStages.has(s.id) ||
                                   renamingIds.has(s.id) ||
                                   reloadingId === s.id
                                 }
                                 deleting={deletingIds.has(s.id)}
-                                archiving={archivingIds.has(s.id)}
+                                archiving={archiveStages.has(s.id)}
                                 reloading={reloadingId === s.id}
                                 onOpen={() => navigate(sessionRoute(s.id))}
                                 onDelete={() => void onDelete(s.id)}
@@ -567,15 +584,14 @@ export function SessionLayout() {
                   </div>
                 </div>
               )}
-              {activeId && archivingIds.has(activeId) && (
+              {activeId && archiveStages.has(activeId) && (
                 <div className="bg-background/60 absolute inset-0 z-40 flex items-center justify-center backdrop-blur-sm">
                   <div className="bg-background flex items-center gap-3 rounded-lg border px-5 py-4 shadow-lg">
                     <Loader2 className="text-muted-foreground size-5 animate-spin" />
-                    <div className="text-sm">
+                    <div className="text-sm" role="status" aria-live="polite">
                       <div className="font-medium">Сессия архивируется…</div>
                       <div className="text-muted-foreground text-xs">
-                        Агент готовит пересказ, сохраняем историю и
-                        останавливаем контейнер.
+                        {archiveProgress[archiveStages.get(activeId)!]}
                       </div>
                     </div>
                   </div>

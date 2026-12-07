@@ -2,20 +2,21 @@
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { Session, SessionKind } from "@/api/gen/brigade/v1/session_pb";
+import { Session, SessionExecutionPolicy, SessionKind, SessionMode } from "@/api/gen/brigade/v1/session_pb";
 import { SessionLayout, useSessionShell } from "./SessionLayout";
 
-const { list, update, markRead, error } = vi.hoisted(() => ({
-  list: vi.fn(), update: vi.fn(), markRead: vi.fn(), error: vi.fn(),
+const { list, get, update, markRead, reloadAgent, archive, error, success } = vi.hoisted(() => ({
+  list: vi.fn(), get: vi.fn(), update: vi.fn(), markRead: vi.fn(),
+  reloadAgent: vi.fn(), archive: vi.fn(), error: vi.fn(), success: vi.fn(),
 }));
-vi.mock("@/api/client", () => ({ sessionClient: { list, update, markRead } }));
-vi.mock("sonner", () => ({ toast: { error } }));
+vi.mock("@/api/client", () => ({ sessionClient: { list, get, update, markRead, reloadAgent, archive } }));
+vi.mock("sonner", () => ({ toast: { error, success } }));
 vi.mock("@/features/auth/AuthContext", () => ({
   useAuth: () => ({ desktop: true, user: { id: "user" } }),
 }));
 vi.mock("@/features/terminal/ShellPanel", () => ({ ShellPanel: () => null }));
 vi.mock("@/features/desktop/EnvironmentSwitcher", () => ({ EnvironmentSwitcher: () => null }));
-vi.mock("./CreateSessionDialog", () => ({ CreateSessionDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="Новая сессия" /> : null }));
+vi.mock("./CreateSessionDialog/CreateSessionDialog", () => ({ CreateSessionDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="Новая сессия" /> : null }));
 
 let shell: ReturnType<typeof useSessionShell>;
 function ShellProbe() {
@@ -133,4 +134,107 @@ test("makes an already open sidebar editor read-only during a rename from the sh
   expect(input.readOnly).toBe(false);
   expect(input.value).toBe("Sidebar draft");
   expect(shell.activeSession?.name).toBe("Header edit");
+});
+
+test("checks the current version, updates an outdated container, then archives with distinct progress", async () => {
+  let finishCheck!: (value: object) => void;
+  let finishUpdate!: (value: object) => void;
+  let finishArchive!: (value: object) => void;
+  get.mockReturnValueOnce(new Promise((resolve) => { finishCheck = resolve; }));
+  reloadAgent.mockReturnValueOnce(new Promise((resolve) => { finishUpdate = resolve; }));
+  archive.mockReturnValueOnce(new Promise((resolve) => { finishArchive = resolve; }));
+  const view = renderLayout();
+  await waitFor(() => expect(shell.activeSession?.name).toBe("Original"));
+  const button = view.getAllByRole("button", { name: "Архивировать сессию" })[0];
+  fireEvent.click(button);
+  expect(view.getByRole("status").textContent).toContain("Проверяем среду агента");
+  expect(reloadAgent).not.toHaveBeenCalled();
+  expect(archive).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(get).toHaveBeenCalledExactlyOnceWith({ sessionId: "first" });
+
+  await act(async () => { finishCheck({ session: new Session({
+    id: "first", kind: SessionKind.ACP, mode: SessionMode.DOCKER, agentOutdated: true,
+  }) }); });
+  expect(reloadAgent).toHaveBeenCalledExactlyOnceWith({ sessionId: "first" });
+  expect(archive).not.toHaveBeenCalled();
+  expect(view.getByRole("status").textContent).toContain("Обновляем контейнер перед архивацией");
+  for (const name of ["Архивировать сессию", "Удалить сессию", "Перезапустить агента на актуальном окружении"]) {
+    expect((view.getAllByRole("button", { name })[0] as HTMLButtonElement).disabled).toBe(true);
+  }
+
+  await act(async () => { finishUpdate({}); });
+  expect(archive).toHaveBeenCalledExactlyOnceWith({ sessionId: "first" });
+  expect(view.getByRole("status").textContent).toContain("Агент готовит пересказ");
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => { finishArchive({}); });
+  expect(view.queryByRole("status")).toBeNull();
+  expect(shell.activeSession).toBeUndefined();
+  expect(success).toHaveBeenCalledWith("Сессия в архиве");
+});
+
+test.each([
+  { mode: SessionMode.DOCKER, agentOutdated: false, executionPolicy: SessionExecutionPolicy.PERSISTENT },
+  { mode: SessionMode.LOCAL, agentOutdated: true, executionPolicy: SessionExecutionPolicy.PERSISTENT },
+  { mode: SessionMode.DOCKER, agentOutdated: true, executionPolicy: SessionExecutionPolicy.ON_DEMAND },
+])("skips container refresh when it is unnecessary: %j", async (settings) => {
+  get.mockResolvedValue({ session: new Session({ id: "first", kind: SessionKind.ACP, ...settings }) });
+  archive.mockResolvedValue({});
+  const view = renderLayout();
+  await waitFor(() => expect(shell.activeSession?.name).toBe("Original"));
+  fireEvent.click(view.getAllByRole("button", { name: "Архивировать сессию" })[0]);
+  await waitFor(() => expect(success).toHaveBeenCalledWith("Сессия в архиве"));
+  expect(reloadAgent).not.toHaveBeenCalled();
+  expect(archive).toHaveBeenCalledExactlyOnceWith({ sessionId: "first" });
+});
+
+test("a failed update preserves the session, stops archiving and allows a retry", async () => {
+  get.mockResolvedValue({ session: new Session({
+    id: "first", kind: SessionKind.ACP, mode: SessionMode.DOCKER, agentOutdated: true,
+  }) });
+  reloadAgent.mockRejectedValueOnce(new Error("pull failed"));
+  const view = renderLayout();
+  await waitFor(() => expect(shell.activeSession?.name).toBe("Original"));
+  fireEvent.click(view.getAllByRole("button", { name: "Архивировать сессию" })[0]);
+  await waitFor(() => expect(error).toHaveBeenCalledWith("Не удалось обновить контейнер. Архивация не началась."));
+  expect(archive).not.toHaveBeenCalled();
+  expect(view.queryByRole("status")).toBeNull();
+  expect(shell.activeSession?.id).toBe("first");
+  const button = view.getAllByRole("button", { name: "Архивировать сессию" })[0] as HTMLButtonElement;
+  expect(button.disabled).toBe(false);
+  reloadAgent.mockResolvedValue({});
+  archive.mockResolvedValue({});
+  fireEvent.click(button);
+  await waitFor(() => expect(success).toHaveBeenCalledWith("Сессия в архиве"));
+  expect(reloadAgent).toHaveBeenCalledTimes(2);
+  expect(archive).toHaveBeenCalledTimes(1);
+});
+
+test("a failed version check does not update or archive the session", async () => {
+  get.mockRejectedValueOnce(new Error("offline"));
+  const view = renderLayout();
+  await waitFor(() => expect(shell.activeSession?.name).toBe("Original"));
+  fireEvent.click(view.getAllByRole("button", { name: "Архивировать сессию" })[0]);
+  await waitFor(() => expect(error).toHaveBeenCalledOnce());
+  expect(reloadAgent).not.toHaveBeenCalled();
+  expect(archive).not.toHaveBeenCalled();
+  expect(view.queryByRole("status")).toBeNull();
+  expect(shell.activeSession?.id).toBe("first");
+});
+
+test("a failed archive after refreshing preserves the session and clears progress", async () => {
+  get.mockResolvedValue({ session: new Session({
+    id: "first", kind: SessionKind.ACP, mode: SessionMode.DOCKER, agentOutdated: true,
+  }) });
+  reloadAgent.mockResolvedValue({});
+  archive.mockRejectedValueOnce(new Error("archive unavailable"));
+  const view = renderLayout();
+  await waitFor(() => expect(shell.activeSession?.name).toBe("Original"));
+  fireEvent.click(view.getAllByRole("button", { name: "Архивировать сессию" })[0]);
+  await waitFor(() => expect(error).toHaveBeenCalledWith("Не удалось архивировать сессию"));
+  expect(reloadAgent).toHaveBeenCalledOnce();
+  expect(archive).toHaveBeenCalledOnce();
+  expect(view.queryByRole("status")).toBeNull();
+  expect(shell.activeSession?.id).toBe("first");
+  expect(success).not.toHaveBeenCalled();
 });

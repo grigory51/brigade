@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { ConnectError } from "@connectrpc/connect";
 import { Boxes, Check, Loader2, MessageCircle, Terminal } from "lucide-react";
 import { Link } from "react-router-dom";
+import { RadioGroup } from "radix-ui";
 import { toast } from "sonner";
 import {
   agentClient,
@@ -20,6 +21,7 @@ import type { Plugin } from "@/api/gen/brigade/v1/plugin_pb";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
   DialogContent,
@@ -46,71 +48,6 @@ const IMAGE_KEY = "brigade.session.lastImage";
 // что пустое значение у пункта Radix Select запрещено, а серверу базовый образ передаётся
 // именно пустой строкой.
 const BASE_IMAGE = "__base__";
-
-function PluginCover({ plugin }: { plugin: Plugin }) {
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    if (!plugin.cover.length) return;
-    const next = URL.createObjectURL(new Blob([plugin.cover], { type: plugin.coverMimeType }));
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [plugin.cover, plugin.coverMimeType]);
-  return url ? (
-    <img src={url} alt="" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.025]" />
-  ) : (
-    <div className="flex size-full items-center justify-center bg-muted"><Boxes className="size-8 text-muted-foreground" /></div>
-  );
-}
-
-function SessionOptionTile({
-  group,
-  value,
-  selected,
-  disabled,
-  title,
-  description,
-  preview,
-  onSelect,
-}: {
-  group: string;
-  value: string;
-  selected: boolean;
-  disabled?: boolean;
-  title: string;
-  description: string;
-  preview: ReactNode;
-  onSelect: (value: string) => void;
-}) {
-  return (
-    <label className={cn(
-      "group relative min-w-0 overflow-hidden rounded-xl border bg-card/40 text-left transition-[border-color,background-color,box-shadow] focus-within:ring-2 focus-within:ring-ring/60",
-      selected ? "border-primary bg-primary/5 shadow-[0_8px_24px_rgba(0,0,0,.18)]" : "border-border hover:border-input hover:bg-card/70",
-      disabled && "cursor-not-allowed opacity-45",
-    )}>
-      <input
-        type="radio"
-        name={group}
-        value={value}
-        checked={selected}
-        disabled={disabled}
-        onChange={() => onSelect(value)}
-        className="sr-only"
-      />
-      <div className="relative aspect-[16/8] overflow-hidden border-b border-border/70 bg-muted">
-        {preview}
-        {selected && (
-          <span className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
-            <Check className="size-3.5" strokeWidth={3} />
-          </span>
-        )}
-      </div>
-      <div className="space-y-1 p-3">
-        <div className="truncate text-sm font-medium">{title}</div>
-        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{description}</p>
-      </div>
-    </label>
-  );
-}
 
 function loadMcpSelection(): string[] {
   try {
@@ -156,6 +93,9 @@ export function CreateSessionDialog({
   const [responseProfiles, setResponseProfiles] = useState<ResponseProfile[]>([]);
   const [responseProfileId, setResponseProfileId] = useState("default");
   const [plugins, setPlugins] = useState<Plugin[]>([]);
+  const [pluginsLoading, setPluginsLoading] = useState(true);
+  const [pluginsError, setPluginsError] = useState(false);
+  const [pluginsAttempt, setPluginsAttempt] = useState(0);
   const [experienceId, setExperienceId] = useState("");
 
   // Список типов агентов подгружается один раз при первом открытии диалога.
@@ -193,11 +133,14 @@ export function CreateSessionDialog({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    setPluginsLoading(true);
+    setPluginsError(false);
     pluginClient.list({})
-      .then((result) => !cancelled && setPlugins(result.plugins))
-      .catch(() => !cancelled && setPlugins([]));
+      .then((result) => { if (!cancelled) setPlugins(result.plugins); })
+      .catch(() => { if (!cancelled) setPluginsError(true); })
+      .finally(() => { if (!cancelled) setPluginsLoading(false); });
     return () => { cancelled = true; };
-  }, [open]);
+  }, [open, pluginsAttempt]);
 
   useEffect(() => {
     if (!open) return;
@@ -256,10 +199,21 @@ export function CreateSessionDialog({
   const selectedAgent = agents?.find((agent) => agent.id === selectedConnection?.agentType);
   const acpDisabled = selectedAgent?.supportedKinds.length ? !selectedAgent.supportedKinds.includes("acp") : false;
 
-  const selectKind = (value: string) => {
+  const selectSession = (value: string) => {
     setKind(value === "cli" ? SessionKind.CLI : SessionKind.ACP);
-    if (value === "cli") setExperienceId("");
+    setExperienceId(value === "cli" ? "" : value.slice("chat:".length));
   };
+  const sessionOptions = [
+    { value: "chat:", title: "Чат", description: "Диалог с агентом, инструменты и карточки.", icon: MessageCircle, disabled: acpDisabled },
+    ...plugins.filter((plugin) => plugin.compatible && plugin.configured).map((plugin) => ({
+      value: `chat:${plugin.id}`,
+      title: plugin.name,
+      description: plugin.description || "Чат с агентом и рабочая панель.",
+      icon: Boxes,
+      disabled: acpDisabled,
+    })),
+    { value: "cli", title: "Консоль", description: "Терминал с CLI агента.", icon: Terminal, disabled: false },
+  ];
 
   useEffect(() => {
     if (!connections || connections.some((connection) => connection.id === connectionId)) return;
@@ -302,7 +256,7 @@ export function CreateSessionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw_-_2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden p-4 sm:max-w-lg sm:p-6">
         <DialogHeader>
           <DialogTitle>Новая сессия</DialogTitle>
           <DialogDescription>
@@ -324,9 +278,9 @@ export function CreateSessionDialog({
         ) : (
           <div className="-mx-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain px-1 py-1">
             <div className="space-y-2">
-              <Label>Агент</Label>
+              <Label id="session-agent-label">Агент</Label>
               <Select value={connectionId} onValueChange={setConnectionId}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger aria-labelledby="session-agent-label" className="w-full">
                   <SelectValue placeholder="Выберите агента" />
                 </SelectTrigger>
                 <SelectContent>
@@ -340,71 +294,59 @@ export function CreateSessionDialog({
             </div>
 
             <div className="space-y-2">
-              <Label>Тип сессии</Label>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <SessionOptionTile
-                  group="session-kind"
-                  value="cli"
-                  selected={kind === SessionKind.CLI}
-                  title="Console"
-                  description="Полноценный терминал и CLI агента."
-                  onSelect={selectKind}
-                  preview={(
-                    <div className="flex size-full flex-col justify-center gap-2 bg-[#1f1e1d] px-5 font-mono text-[10px] text-muted-foreground">
-                      <div className="flex items-center gap-2 text-[#e38a68]"><Terminal className="size-4" /><span>brigade</span></div>
-                      <span className="h-1.5 w-4/5 rounded-full bg-[#4a4843]" />
-                      <span className="h-1.5 w-3/5 rounded-full bg-[#3a3a37]" />
-                    </div>
-                  )}
-                />
-                <SessionOptionTile
-                  group="session-kind"
-                  value="chat"
-                  selected={kind === SessionKind.ACP}
-                  disabled={acpDisabled}
-                  title="Chat"
-                  description="Диалог, инструменты и интерактивные карточки."
-                  onSelect={selectKind}
-                  preview={(
-                    <div className="flex size-full flex-col justify-center gap-2 bg-[#353532] px-5">
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground"><MessageCircle className="size-4 text-[#e38a68]" /><span className="h-2 w-20 rounded-full bg-[#4a4843]" /></div>
-                      <span className="ml-auto h-5 w-2/3 rounded-[8px_8px_2px_8px] bg-[#c96442]/75" />
-                      <span className="h-2 w-4/5 rounded-full bg-[#4a4843]" />
-                    </div>
-                  )}
-                />
-              </div>
-            </div>
-
-            {kind === SessionKind.ACP && plugins.some((plugin) => plugin.compatible && plugin.configured) && (
-              <div className="space-y-2">
-                <Label>Панель рядом с чатом</Label>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  <SessionOptionTile
-                    group="session-pane"
-                    value=""
-                    selected={!experienceId}
-                    title="Без панели"
-                    description="Только чат. Панель можно подключить позже."
-                    onSelect={setExperienceId}
-                    preview={<div className="flex size-full items-center justify-center bg-muted"><MessageCircle className="size-8 text-muted-foreground" /></div>}
-                  />
-                {plugins.filter((plugin) => plugin.compatible && plugin.configured).map((plugin) => (
-                  <SessionOptionTile
-                    group="session-pane"
-                    key={plugin.id}
-                    value={plugin.id}
-                    selected={experienceId === plugin.id}
-                    disabled={acpDisabled}
-                    title={plugin.name}
-                    description={plugin.description || "Инструменты рядом с чатом."}
-                    onSelect={setExperienceId}
-                    preview={<PluginCover plugin={plugin} />}
-                  />
+              <Label id="session-format-label">Формат работы</Label>
+              <RadioGroup.Root
+                aria-labelledby="session-format-label"
+                value={kind === SessionKind.CLI ? "cli" : `chat:${experienceId}`}
+                onValueChange={selectSession}
+                disabled={busy}
+                className="flex flex-col"
+              >
+                {sessionOptions.map((option) => (
+                  <div key={option.value}>
+                    {option.value === "cli" && (
+                      <>
+                        {pluginsLoading && (
+                          <p role="status" className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
+                            <Loader2 aria-hidden className="size-4 animate-spin" /> Загружаем приложения…
+                          </p>
+                        )}
+                        {pluginsError && (
+                          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                            <span>Не удалось загрузить приложения.</span>
+                            <Button variant="ghost" size="sm" onClick={() => setPluginsAttempt((attempt) => attempt + 1)}>Повторить</Button>
+                          </div>
+                        )}
+                        <Separator className="my-2" />
+                      </>
+                    )}
+                    <RadioGroup.Item value={option.value} disabled={option.disabled} asChild>
+                      <Button
+                        variant="ghost"
+                        aria-label={option.title}
+                        aria-describedby={`session-option-${option.value}`}
+                        className={cn(
+                          "h-auto min-h-16 w-full justify-start gap-3 whitespace-normal px-3 py-3 text-left",
+                          "data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground",
+                        )}
+                      >
+                        <option.icon aria-hidden className="size-5 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 space-y-0.5">
+                          <span className="block text-sm font-medium">{option.title}</span>
+                          <span id={`session-option-${option.value}`} className="block text-sm font-normal text-muted-foreground">
+                            {option.description}
+                          </span>
+                        </span>
+                        <span className="size-4 shrink-0">
+                          <RadioGroup.Indicator><Check aria-hidden className="size-4" /></RadioGroup.Indicator>
+                        </span>
+                      </Button>
+                    </RadioGroup.Item>
+                  </div>
                 ))}
-                </div>
-              </div>
-            )}
+              </RadioGroup.Root>
+              {acpDisabled && <p className="text-sm text-muted-foreground">Этот агент поддерживает только консоль.</p>}
+            </div>
 
             {kind === SessionKind.ACP && responseProfiles.length > 0 && (
               <div className="space-y-2">
@@ -483,7 +425,7 @@ export function CreateSessionDialog({
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="flex-row justify-end">
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
