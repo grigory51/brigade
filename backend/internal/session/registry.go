@@ -1731,7 +1731,8 @@ func (r *Registry) EnsureACPClient(ctx context.Context, sessionID, userID string
 	if !ok || lv.owner != userID || lv.client == nil || lv.kind != store.SessionKindACP {
 		return nil, false
 	}
-	if r.acpAlive(ctx, lv, sessionID) {
+	_, remote := lv.client.(*acpremote.Client)
+	if !remote && r.acpAlive(ctx, lv, sessionID) {
 		return lv.client, true
 	}
 
@@ -1750,6 +1751,16 @@ func (r *Registry) ensureACPClientLocked(ctx context.Context, sessionID, userID 
 		return nil, false
 	}
 	if r.acpAlive(ctx, lv, sessionID) {
+		if remote, ok := lv.client.(*acpremote.Client); ok {
+			sess, err := r.Get(ctx, sessionID, userID)
+			if err == nil {
+				_, err = r.ensureACPDaemonConfigured(ctx, sess, remote)
+			}
+			if err != nil {
+				log.Printf("session: ensure acp %s: configure: %v", sessionID, err)
+				return nil, false
+			}
+		}
 		return lv.client, true
 	}
 
@@ -1772,6 +1783,41 @@ func (r *Registry) ensureACPClientLocked(ctx context.Context, sessionID, userID 
 		_ = old.plugin.Close()
 	}
 	return newLv.client, true
+}
+
+var errDaemonStatusUnavailable = errors.New("session: daemon status unavailable")
+
+// Контейнер может пережить перезапуск процесса демона, потерявшего конфигурацию
+// адаптера. Восстанавливаем её в том же контейнере; ошибки связи не вызывают respawn.
+// Вызывается до регистрации live либо под lockSession.
+func (r *Registry) ensureACPDaemonConfigured(ctx context.Context, sess store.Session, remote *acpremote.Client) (store.Session, error) {
+	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+	version, err := remote.DaemonVersion(probe)
+	cancel()
+	if errors.Is(err, acpremote.ErrNotConfigured) {
+		opts, optionsErr := r.acpDaemonOptions(ctx, sess, r.agentToken(ctx, sess), sess.AgentSessionID)
+		if optionsErr != nil {
+			return sess, optionsErr
+		}
+		r.loadAgentSSHKey(ctx, sess.UserID, remote.SetSSHKey)
+		if _, err = remote.Configure(ctx, opts); err != nil {
+			return sess, fmt.Errorf("restore daemon configuration: %w", err)
+		}
+		version = readDaemonVersion(ctx, sess.ID, remote)
+		log.Printf("session %s: restored daemon configuration", sess.ID)
+	} else if err != nil {
+		return sess, errors.Join(errDaemonStatusUnavailable, err)
+	}
+	if version == "" {
+		version = sess.AgentVersion
+	}
+	if remote.SessionID() != sess.AgentSessionID || version != sess.AgentVersion {
+		if err := r.store.UpdateSessionResume(ctx, sess.ID, remote.SessionID(), "", version); err != nil {
+			return sess, fmt.Errorf("persist restored daemon: %w", err)
+		}
+		sess.AgentSessionID, sess.AgentVersion = remote.SessionID(), version
+	}
+	return sess, nil
 }
 
 // PromptResult — содержательный ответ turn'а для внешнего персонального транспорта.
@@ -2695,9 +2741,17 @@ func (r *Registry) restoreOne(ctx context.Context, sess store.Session) error {
 				if addr, alive := ds.ACP().DaemonAddr(ctx, sess.ID); alive {
 					c := acpremote.New(addr, sess.AgentSessionID, r.daemonTokenFn(sess.ID))
 					r.setACPHooks(sess, c)
-					if version == "" {
-						version = readDaemonVersion(ctx, sess.ID, c)
+					restored, err := r.ensureACPDaemonConfigured(ctx, sess, c)
+					if err != nil {
+						if !errors.Is(err, errDaemonStatusUnavailable) {
+							_ = c.Close()
+							return fmt.Errorf("restore acp daemon: %w", err)
+						}
+						// Не переводим живую сессию в failed из-за временной ошибки связи.
+						// Ensure повторит проверку при следующем обращении.
+						log.Printf("session %s: daemon status deferred until reconnect: %v", sess.ID, err)
 					}
+					sid, version = restored.AgentSessionID, restored.AgentVersion
 					rc = c
 				}
 			}

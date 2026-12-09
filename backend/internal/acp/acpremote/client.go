@@ -174,9 +174,17 @@ func (c *Client) SessionID() string {
 	return c.sessionID
 }
 
+var ErrNotConfigured = errors.New("acpremote: daemon not configured")
+
 func (c *Client) DaemonVersion(ctx context.Context) (string, error) {
 	status, err := c.RPC.Status(ctx, daemonrpc.Req(c.Sign(), &v1.Empty{}))
 	if err != nil {
+		// Старые демоны сообщают отсутствие конфигурации только кодом и текстом.
+		// Иные FailedPrecondition не разрешают автоматическое восстановление.
+		var rpcErr *connect.Error
+		if errors.As(err, &rpcErr) && rpcErr.Code() == connect.CodeFailedPrecondition && rpcErr.Message() == "daemon not configured" {
+			return "", errors.Join(ErrNotConfigured, err)
+		}
 		return "", err
 	}
 	return status.Msg.Version, nil

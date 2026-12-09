@@ -19,6 +19,7 @@ import {
 import { ConnectError } from "@connectrpc/connect";
 import {
   Archive,
+  ArrowRight,
   ChevronDown,
   CircleArrowUp,
   Loader2,
@@ -829,7 +830,9 @@ function SessionItem({
                 e.stopPropagation();
                 if (!busy) onReloadAgent();
               }}
-              aria-label="Перезапустить агента на актуальном окружении"
+              aria-label={session.agentOutdated
+                ? `Обновить ${session.agentVersion || "текущую версию"} → ${import.meta.env.VITE_APP_VERSION ?? "новую версию"}`
+                : "Перезапустить агента на актуальном окружении"}
               className={
                 refreshPinned
                   ? `right-1 z-10 text-warning opacity-100 hover:text-warning${reloading ? " disabled:opacity-100" : ""}`
@@ -841,9 +844,11 @@ function SessionItem({
           </TooltipTrigger>
           <TooltipContent side="right" className="pointer-events-none max-w-64">
             {session.agentOutdated ? (
-              <>
-                Среда агента запущена на {session.agentVersion}, Brigade обновлён до {import.meta.env.VITE_APP_VERSION ?? "новой версии"}. Перезапустите агента.
-              </>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                Обновить {session.agentVersion || "текущую версию"}
+                <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+                {import.meta.env.VITE_APP_VERSION ?? "новую версию"}
+              </span>
             ) : (
               <>Перезапустить агента на актуальном окружении</>
             )}

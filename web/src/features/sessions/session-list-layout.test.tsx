@@ -44,7 +44,26 @@ beforeEach(() => {
   ] });
   markRead.mockResolvedValue({});
 });
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllEnvs(); });
+
+test("shows the actual source and target versions in the compact update hint", async () => {
+  vi.stubEnv("VITE_APP_VERSION", "v0.67.2");
+  list.mockResolvedValue({ sessions: [new Session({
+    id: "first", kind: SessionKind.ACP, agentOutdated: true, agentVersion: "v0.65.5",
+  })] });
+  const view = renderLayout();
+  const button = await view.findByRole("button", { name: "Обновить v0.65.5 → v0.67.2" });
+  fireEvent.focus(button);
+  const tooltip = await view.findByRole("tooltip");
+  expect(tooltip.textContent).toBe("Обновить v0.65.5v0.67.2");
+  expect(view.queryByText(/Среда агента запущена/)).toBeNull();
+});
+
+test("keeps the restart hint when the agent is up to date", async () => {
+  const view = renderLayout();
+  await waitFor(() => expect(shell.activeSession?.name).toBe("Original"));
+  expect(view.getAllByRole("button", { name: "Перезапустить агента на актуальном окружении" })).toHaveLength(2);
+});
 
 test("uses Alt+N without intercepting the browser Cmd+N shortcut", async () => {
   const view = renderLayout();

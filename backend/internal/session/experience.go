@@ -37,6 +37,12 @@ func (r *Registry) SetExperience(ctx context.Context, sessionID, userID, experie
 	if lv == nil || lv.owner != userID || lv.client == nil || sess.AgentSessionID == "" || lv.client.SessionID() != sess.AgentSessionID {
 		return store.Session{}, ErrExperienceNotIdleACP
 	}
+	if remote, ok := lv.client.(*acpremote.Client); ok {
+		sess, err = r.ensureACPDaemonConfigured(ctx, sess, remote)
+		if err != nil {
+			return store.Session{}, err
+		}
+	}
 	client, ok := lv.client.(interface {
 		ReserveIdle(context.Context) (func(), error)
 	})
@@ -96,7 +102,7 @@ func (r *Registry) SetExperience(ctx context.Context, sessionID, userID, experie
 				_, runtimeErr = remote.Configure(cleanup, rollback)
 			}
 			storeErr := r.store.UpdateSessionExperience(cleanup, sessionID, previous.ExperienceID, previous.ExperienceVersion, previous.ExperienceOwnerID)
-			if errors.Is(err, acp.ErrSessionUnrecoverable) || runtimeErr != nil {
+			if errors.Is(err, acp.ErrSessionUnrecoverable) || runtimeErr != nil || storeErr != nil {
 				r.mu.Lock()
 				delete(r.live, sessionID)
 				r.mu.Unlock()
