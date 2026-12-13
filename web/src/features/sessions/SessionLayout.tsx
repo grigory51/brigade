@@ -803,9 +803,9 @@ function SessionItem({
                 : "mr-28 md:mr-0 md:group-hover/menu-item:mr-28 md:group-focus-within/menu-item:mr-28"
               : "mr-14 md:mr-0 md:group-hover/menu-item:mr-14 md:group-focus-within/menu-item:mr-14",
             refreshPinned && "md:mr-6",
-            archiving && "md:mr-20",
-            deleting && "md:mr-6",
-            session.unread && !active && session.unreadCount === 0 && !locked && "md:mr-3",
+            archiving && (refreshPinned ? "md:mr-28" : "md:mr-20"),
+            deleting && (refreshPinned ? "md:mr-12" : "md:mr-6"),
+            session.unread && !active && session.unreadCount === 0 && !locked && !refreshPinned && "md:mr-3",
           )}>{displayLabel}</span>
           <span className={cn("flex min-w-0 items-center gap-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden", !business && "col-span-2")}>
             <span className="min-w-0 flex-1 truncate">{session.lastMessageDelivery === "draft" ? "Черновик: " : session.lastMessageDelivery === "uncertain" ? "Не подтверждено · " : session.lastMessageAuthor === "owner" ? "Вы: " : ""}{session.lastMessage || (business ? "Переписка" : "Нет сообщений")}</span>
@@ -857,21 +857,20 @@ function SessionItem({
       )}
       {session.kind === SessionKind.ACP && (
         <SidebarMenuAction
-          showOnHover
+          showOnHover={!archiving}
           disabled={busy}
           onClick={(e) => {
             e.stopPropagation();
             if (!busy) onArchive();
           }}
           aria-label="Архивировать сессию"
-          // showOnHover прячет кнопку без наведения — на время архивации спиннер виден.
           className={
             refreshPinned
               ? busy
-                ? `right-[5.25rem] text-sidebar-foreground/60${archiving ? " opacity-100" : ""}`
+                ? "right-[5.25rem] text-sidebar-foreground/60"
                 : "right-[5.25rem] text-sidebar-foreground/60 transition-[right,opacity,color] duration-200 md:right-1 md:group-hover/menu-item:right-[5.25rem] md:group-focus-within/menu-item:right-[5.25rem] hover:text-sidebar-foreground"
               : archiving
-                ? "right-14 text-sidebar-foreground/60 opacity-100"
+                ? "right-14 text-sidebar-foreground/60"
                 : "right-14 text-sidebar-foreground/60 hover:text-sidebar-foreground"
           }
         >
@@ -901,22 +900,20 @@ function SessionItem({
         <Pencil className="size-4" />
       </SidebarMenuAction>
       <SidebarMenuAction
-        showOnHover
+        showOnHover={!deleting}
         disabled={busy}
         onClick={(e) => {
           e.stopPropagation();
           if (!busy) onDelete();
         }}
         aria-label="Удалить сессию"
-        // showOnHover прячет кнопку без наведения — на время удаления спиннер
-        // остаётся видимым принудительно.
         className={
           refreshPinned
             ? busy
-              ? `right-7 text-sidebar-foreground/60${deleting ? " opacity-100" : ""}`
+              ? "right-7 text-sidebar-foreground/60"
               : "right-7 text-sidebar-foreground/60 transition-[right,opacity,color] duration-200 md:right-1 md:group-hover/menu-item:right-7 md:group-focus-within/menu-item:right-7 hover:text-destructive"
             : deleting
-              ? "text-sidebar-foreground/60 opacity-100"
+              ? "text-sidebar-foreground/60"
               : "text-sidebar-foreground/60 hover:text-destructive"
         }
       >
