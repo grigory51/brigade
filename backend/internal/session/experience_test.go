@@ -28,6 +28,7 @@ func TestExperienceAdapterHelper(t *testing.T) {
 	scanner := bufio.NewScanner(os.Stdin)
 	encoder := json.NewEncoder(os.Stdout)
 	var writer *os.File
+	var childID string
 	for scanner.Scan() {
 		var request struct {
 			ID     json.RawMessage            `json:"id"`
@@ -50,6 +51,22 @@ func TestExperienceAdapterHelper(t *testing.T) {
 			}
 		case "ping":
 			response["result"] = map[string]any{}
+		case "session/new":
+			if os.Getenv("BRIGADE_TEST_GOAL_ADAPTER") != "1" {
+				response["error"] = map[string]any{"code": -32601, "message": "unexpected method: " + request.Method}
+				break
+			}
+			var cwd string
+			if json.Unmarshal(request.Params["cwd"], &cwd) != nil {
+				os.Exit(2)
+			}
+			actual, err := os.Stat(".")
+			expected, statErr := os.Stat(cwd)
+			if err != nil || statErr != nil || !os.SameFile(actual, expected) {
+				os.Exit(2)
+			}
+			childID = filepath.Base(cwd)
+			response["result"] = map[string]any{"sessionId": childID}
 		case "session/load":
 			var err error
 			writer, err = os.OpenFile(".native-writer", os.O_CREATE|os.O_RDWR, 0o600)
@@ -66,6 +83,26 @@ func TestExperienceAdapterHelper(t *testing.T) {
 				response["result"] = map[string]any{}
 			}
 		case "session/prompt":
+			if childID != "" {
+				var id string
+				if json.Unmarshal(request.Params["sessionId"], &id) != nil || id != childID {
+					os.Exit(2)
+				}
+				if os.WriteFile("received.json", request.Params["prompt"], 0600) != nil {
+					os.Exit(2)
+				}
+				// Оба процесса должны получить запрос до завершения первого.
+				deadline := time.Now().Add(20 * time.Second)
+				for {
+					if time.Now().After(deadline) {
+						os.Exit(2)
+					}
+					if _, err := os.Stat("proceed"); err == nil {
+						break
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
 			response["result"] = map[string]any{"stopReason": "end_turn"}
 		default:
 			response["error"] = map[string]any{"code": -32601, "message": "unexpected method: " + request.Method}

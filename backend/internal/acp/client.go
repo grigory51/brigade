@@ -368,7 +368,7 @@ func (c *Client) setDefaultFullAccess(ctx context.Context) error {
 			continue
 		}
 		for _, value := range []string{"agent-full-access", "bypassPermissions"} {
-			if !selectHasValue(option.Select.Options, value) {
+			if !SelectHasValue(option.Select.Options, value) {
 				continue
 			}
 			if string(option.Select.CurrentValue) == value {
@@ -391,7 +391,8 @@ func (c *Client) setDefaultFullAccess(ctx context.Context) error {
 	return nil
 }
 
-func selectHasValue(options acpsdk.SessionConfigSelectOptions, value string) bool {
+// SelectHasValue проверяет оба варианта списка значений конфигурации ACP.
+func SelectHasValue(options acpsdk.SessionConfigSelectOptions, value string) bool {
 	if options.Ungrouped != nil {
 		for _, option := range *options.Ungrouped {
 			if string(option.Value) == value {

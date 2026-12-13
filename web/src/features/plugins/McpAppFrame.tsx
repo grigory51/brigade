@@ -182,7 +182,9 @@ export function McpAppFrame({ sessionId, plugin }: { sessionId: string; plugin: 
         void bridge?.sendToolResult(state.result);
         void bridge?.sendToolResult({
           content: [],
-          structuredContent: { brigadeHost: pluginHostCapabilities },
+          structuredContent: { brigadeHost: plugin.id === "coder"
+            ? { ...pluginHostCapabilities, coding: { ...pluginHostCapabilities.coding, goals: true } }
+            : pluginHostCapabilities },
         });
       };
       const transport = new PostMessageTransport(target, target);

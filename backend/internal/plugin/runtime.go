@@ -16,6 +16,8 @@ import (
 
 	acpsdk "github.com/coder/acp-go-sdk"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/grigory51/brigade/backend/internal/coding/goals"
 )
 
 // Runtime держит отдельный MCP-сеанс для MCP Apps host. Агент подключается к тому же
@@ -31,6 +33,7 @@ type Runtime struct {
 	closed   bool
 	session  *protocol.ClientSession
 	starting *runtimeStart
+	goals    *goals.Board
 }
 
 type runtimeStart struct {
@@ -171,6 +174,8 @@ func (r *Runtime) Close() error {
 	}
 	r.mu.Lock()
 	r.closed = true
+	board := r.goals
+	r.goals = nil
 	session, starting := r.session, r.starting
 	r.session = nil
 	if starting != nil {
@@ -181,6 +186,7 @@ func (r *Runtime) Close() error {
 	if r.cancel != nil {
 		r.cancel()
 	}
+	board.Close()
 	if starting != nil {
 		<-starting.done
 	}

@@ -1,0 +1,114 @@
+.coder-checks {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px;
+  width: min(100%, 820px);
+  margin-inline:auto;
+}
+
+.coder-checks__toolbar,
+.coder-checks__actions,
+.coder-checks__card-heading,
+.coder-checks__job,
+.coder-checks__deployment {
+  display: flex;
+  gap: 8px;
+}
+
+.coder-checks__toolbar {
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.coder-checks__heading,
+.coder-checks__job-details {
+  min-width: 0;
+}
+
+.coder-checks__title,
+.coder-checks__card-title,
+.coder-checks__section-title,
+.coder-checks__deployment-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.coder-checks__title { font-size: 22px; font-weight:600; }
+.coder-checks__card-title { font-size: 15px; }
+.coder-checks__section-title { font-size: 15px; margin: 20px 0 8px; }
+.coder-checks__deployment-title { font-size: 14px; }
+
+.coder-checks__scope,
+.coder-checks__meta,
+.coder-checks__job-details p {
+  color: var(--brigade-muted);
+  overflow-wrap: anywhere;
+}
+
+.coder-checks__scope,
+.coder-checks__meta,
+.coder-checks__warning,
+.coder-checks__negative,
+.coder-checks__status,
+.coder-checks__error,
+.coder-checks__empty p {
+  margin: 4px 0;
+}
+
+.coder-checks__card,
+.coder-checks__deployment,
+.coder-checks__empty {
+  border: 1px solid var(--brigade-border);
+  background: var(--brigade-surface);
+  padding: 16px;
+  border-radius:14px;
+}
+
+.coder-checks__card,
+.coder-checks__deployment { margin-top: 8px; }
+
+.coder-checks__card-heading,
+.coder-checks__job,
+.coder-checks__deployment {
+  justify-content: space-between;
+}
+
+.coder-checks__job,
+.coder-checks__deployment {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.coder-checks__job {
+  border-top: 1px solid var(--brigade-border);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.coder-checks__job-details { flex: 1 1 160px; }
+.coder-checks__job-details strong { display:block; font-weight:500; overflow-wrap:anywhere; }
+.coder-checks__outcome, .coder-checks__branch, .coder-checks__scope {
+  display:flex; align-items:center; gap:6px; font-size:13px;
+  color:var(--brigade-muted); overflow-wrap:anywhere;
+}
+.coder-checks__scope, .coder-checks__card-heading { align-items:center; flex-wrap:wrap; }
+.coder-checks__scope { margin:6px 0 0; }
+.coder-checks__branch { padding-inline:8px; border-radius:6px; background:var(--brigade-surface-raised); }
+.coder-checks__content { margin-top:20px; }
+.coder-checks__content .coder-checks__meta { margin-top:16px; font-size:13px; }
+.coder-checks__card-heading .coder-checks__outcome { margin-left:auto; }
+.coder-checks__passed { color:var(--brigade-positive); }
+.coder-checks__warning { color: var(--brigade-accent); }
+.coder-checks__negative { color: var(--brigade-negative); }
+.coder-checks__error { color: var(--brigade-negative); white-space: pre-wrap; }
+.coder-checks__status { color: var(--brigade-muted); }
+.coder-checks__empty { color: var(--brigade-muted); text-align: center; }
+
+@media (max-width: 420px) {
+  .coder-checks { padding: 16px; }
+  .coder-checks__toolbar { align-items: stretch; flex-direction: column; }
+  .coder-checks__actions { justify-content: flex-end; }
+  .coder-checks__job-details { flex-basis:100%; }
+}

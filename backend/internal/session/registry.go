@@ -2239,6 +2239,9 @@ var ErrPluginSelectionChanged = errors.New("session: selected plugin has changed
 
 // PluginMCP обслуживает MCP Apps host через UI-сеанс experience-плагина этой сессии.
 func (r *Registry) PluginMCP(ctx context.Context, sessionID, userID, method string, params []byte, expected *plugin.Reference) ([]byte, error) {
+	if method == plugin.GoalsMethod && (expected == nil || expected.ID != "coder") {
+		return nil, ErrPluginSelectionChanged
+	}
 	// Заведомо устаревший запрос не должен восстанавливать агент или его runtime.
 	unlock := r.lockSession(sessionID)
 	sess, err := r.Get(ctx, sessionID, userID)
@@ -2281,6 +2284,10 @@ func (r *Registry) PluginMCP(ctx context.Context, sessionID, userID, method stri
 	}
 	if lv.plugin == nil {
 		return nil, errors.New("session: experience plugin is unavailable")
+	}
+	if method == plugin.GoalsMethod {
+		parent, _ := lv.client.(*acp.Client)
+		return lv.plugin.CoderGoals(ctx, parent, params)
 	}
 	return lv.plugin.Dispatch(ctx, method, params)
 }

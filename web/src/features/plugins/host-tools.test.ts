@@ -20,6 +20,21 @@ beforeEach(() => {
 });
 afterEach(() => { vi.resetAllMocks(); });
 
+test("goal commands are bound to the selected Coder version and host session", async () => {
+  const signal = new AbortController().signal;
+  const params = {name: "brigade.coding.goals", arguments: {action:"list", projectPath:"repo"}};
+  const other = await callHostTool("s", params, vi.fn(), signal, [], {id:"cad",version:"1"});
+  expect(other?.isError).toBe(true);
+  expect(mCP).not.toHaveBeenCalled();
+  mCP.mockResolvedValue({resultJson: new TextEncoder().encode('{"goals":[]}')});
+  const reply = await callPluginHostTool("s", params, vi.fn(), signal);
+  expect(reply?.structuredContent).toEqual({goals:[]});
+  expect(mCP).toHaveBeenCalledWith({
+    sessionId:"s", expectedPlugin:{id:"coder",version:"1"}, method:"brigade/coding/goals",
+    paramsJson:new TextEncoder().encode(JSON.stringify(params.arguments)),
+  }, {signal});
+});
+
 test("CI uses the host session and forwards only projectPath", async () => {
   getCI.mockResolvedValue({ toJson: () => ({ runs: [], partial: true, warnings: ["Unavailable"] }) });
   const signal = new AbortController().signal;

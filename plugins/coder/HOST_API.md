@@ -1,14 +1,16 @@
 # Coder ↔ Brigade host
 
-Coder — правая панель split layout с вкладками «Результат», «Файлы», «Git» и «CI/CD».
+Coder — правая панель split layout с вкладками «Проект», «Цели», «Файлы», «Git»
+и «Проверки».
 Штатный ACP-чат, история, composer, permissions, preview и PTY принадлежат host. Coder
 не является альтернативным клиентом, не меняет активную сессию и не предоставляет
 переходы из неё. На mobile host размещает чат и Coder один под другим. MCP transport —
 официальный Go SDK из `backend/go.mod`. Ни JWT, ни preview tokens, ни CI credentials не
 передаются в HTML, state или tool results.
 
-Все четыре tab buttons используют общий `brigade-plugin-button`; активная вкладка отмечена
-`aria-current="page"`.
+Все пять tab buttons используют общий `brigade-plugin-button`; активная вкладка отмечена
+`aria-current="page"`. В «Git» есть два внутренних режима: «Изменения» открыт по умолчанию,
+«История» сохраняет граф `web-git-graph`.
 
 Смена визуальной вкладки Coder не меняет выбранный плагин и не переинициализирует
 ACP-адаптер. Смена Coder на другую предметную панель выполняется host только в idle:
@@ -48,14 +50,91 @@ polling state; ручного выбора проекта нет. Во всех 
 означает каталог из state; разрешён проект внутри workspace, включая клонированный
 подкаталог. `path` — literal path относительно проекта.
 
+На вкладке «Проект» три UI-шаблона вызывают только `brigade.appendPrompt`:
+«Создать проект с нуля», «Клонировать репозиторий» и «Запустить текущий проект». Host
+дополняет существующий composer и не отправляет turn. Именованные результаты открываются
+через `brigade.openResult`; регистрация результата сама не запускает preview или command.
+
+## Цели и `brigade.coding.goals`
+
+Вкладка «Цели» вызывает host tool `brigade.coding.goals`; в MCP server Coder этот tool
+не пересылается. Host подставляет активный `sessionId`, проверяет закреплённый Coder и
+вызывает внутренний метод `brigade/coding/goals`. Capability — `coding.goals`.
+
+```ts
+type GoalAction = "list" | "create" | "stop" | "prompt" | "finish" | "archive" | "decide";
+type GoalRequest = {
+  action: GoalAction;
+  projectPath?: string;
+  id?: string;
+  text?: string;
+  permissionId?: string;
+  optionId?: string;
+};
+type GoalStatus =
+  | "preparing" | "running" | "stopping" | "stopped"
+  | "review" | "failed" | "done";
+type GoalView = {
+  id: string;
+  projectPath: string;
+  objective: string;
+  worktree?: string;
+  status: GoalStatus;
+  messages?: Array<{ role: string; text: string }>;
+  error?: string;
+  step: number;
+  pending?: string;
+  activity?: string;
+  awaiting?: boolean;
+  permission?: {
+    id: string;
+    title: string;
+    command?: string;
+    toolCallId?: string;
+    options: Array<{ optionId: string; name: string; kind: string }>;
+  };
+};
+type GoalsResponse = { goals: GoalView[]; selected?: string };
+```
+
+`projectPath` по умолчанию равен `.`. Для `create` он должен указывать на корень Git
+worktree внутри workspace с существующим commit `HEAD`. Действия работают так:
+
+- `list` возвращает цели проекта;
+- `create` принимает непустой `text`, создаёт ветку `brigade/<goal-id>` и worktree
+  `.brigade/coder/worktrees/<session-id>/<goal-id>` от текущего `HEAD`, затем запускает
+  в нём нового ACP-агента;
+- `prompt` передаёт ручное уточнение: активному агенту — после текущего шага, остановленной
+  цели — через новый запуск в сохранённом worktree;
+- `stop` отменяет активный запуск;
+- `finish` вручную переводит неактивную цель в `done`;
+- `archive` убирает завершённую цель из списка (до 80 целей на сессию), сохраняя историю в файле `<goal-id>.archived`, ветку и рабочую копию;
+- `decide` передаёт выбранный `optionId` для актуального `permissionId`.
+
+Одновременно работают не более четырёх агентов. Новый агент не возобновляет native session
+родительского чата; он получает отдельный ACP-сеанс в каталоге цели. Файлы и Git цели
+открываются существующими workspace/Git tools с `worktree` из ответа как `projectPath`.
+
+Worktree отделяет изменения цели от исходной рабочей копии, но не является песочницей или
+границей доступа. Запрошенные разрешения ACP отображаются в `permission` и передаются только
+через `decide`. Brigade не выполняет commit, merge, push или удаление worktree автоматически.
+`stop` и `finish` сохраняют ветку и файлы; дальнейшую интеграцию и очистку пользователь
+выполняет отдельно.
+
 ## Files и host workspace tools
 
-Вкладка Files строит lazy tree через `@headless-tree/core`: первая страница каталога
-запрашивается при раскрытии узла. Если в ответе есть `nextPageToken`, дерево добавляет
-строку-кнопку «Показать ещё». Следующая страница запрашивается только по клику и
-добавляется к уже загруженным записям. Файл открывается в readonly Monaco. В UI нет сохранения и host не
-предоставляет workspace mutation tools плагину. README, документы и исходники не требуют
-`coder.register_result` или terminal results с `cat`, `head` или `tail`.
+Вкладка «Файлы» строит lazy tree через `@pierre/trees` 1.3.0. Первая страница каталога
+запрашивается при раскрытии узла. Если в ответе есть `nextPageToken`, библиотека показывает
+загрузку следующей страницы; новые записи добавляются к уже загруженным. Поиск работает
+только по путям, которые уже есть в дереве, и не запускает серверный поиск.
+
+Один клик по файлу открывает незакреплённую preview-вкладку и заменяет предыдущую
+preview-вкладку. Двойной клик, `Enter` или кнопка «Закрепить» оставляют вкладку открытой.
+Текст показывается в readonly Monaco. Кнопка «В черновик» передаёт `projectPath` и путь;
+при непустом выделении добавляется диапазон `#L<start>-L<end>`. Текст файла или выделения
+не копируется. UI не сохраняет файлы, а host не предоставляет плагину workspace mutation
+tools. README, документы и исходники не требуют `coder.register_result` или terminal
+results с `cat`, `head` или `tail`.
 
 Host перехватывает два server tools; в MCP server Coder они не пересылаются:
 
@@ -99,9 +178,24 @@ iframe не может передать другой `sessionId` или зада
 возвращается `binary: true` и пустой `text`. Если лимит обрезал UTF-8 внутри последнего символа,
 файл не помечается бинарным, а неполный хвост не попадает в `text`.
 
-## Git graph
+## Git → Изменения
 
-Вкладка Git использует `@web-git-graph/web` и `@web-git-graph/protocol` 1.0.7.
+«Изменения» — начальный режим вкладки «Git». UI вызывает `coder.changes` и группирует
+полный porcelain status по полям `index` и `worktree`:
+
+- «В индексе» — записи с непустым `index`;
+- «Вне индекса» — записи с непустым `worktree`, кроме untracked;
+- «Новые файлы» — записи `??`.
+
+При выборе файла UI повторяет `coder.changes` с literal `path` и `scope: "staged"` или
+`scope: "unstaged"`, затем показывает diff через `diff2html`. Кнопка «Файл» открывает
+текущую версию в закреплённой вкладке «Файлы»; для удалённого файла она недоступна.
+Кнопка «В чат» передаёт в `brigade.appendPrompt` проект, путь, scope и до 8 000 символов
+patch. Host только дополняет composer и не отправляет turn.
+
+## Git → История
+
+Режим «История» использует `@web-git-graph/web` и `@web-git-graph/protocol` 1.0.7.
 UI передаёт компоненту provider с историей, деталями commit, compare, working tree
 и file diff. Stash и любые изменения репозитория не поддерживаются. Checkout, stage,
 commit и push отсутствуют и в UI, и в `coder.git_*` tools.
@@ -271,7 +365,7 @@ MCP `isError` с JSON в текстовом content:
 `revision_not_found`, `snapshot_expired`, `unsupported`. Только `snapshot_expired`
 имеет `retryable: true`.
 
-## `coder.changes` и CI probe
+## `coder.changes` и probe проверок
 
 По умолчанию `scope: "all"` включает staged, unstaged и untracked файлы.
 
@@ -296,7 +390,7 @@ Host отправляет через стандартный `sendToolResult`:
     "brigadeHost": {
       "openResult": true,
       "appendPrompt": true,
-      "coding": { "getCI": true },
+      "coding": { "getCI": true, "goals": true },
       "workspace": { "list": true, "read": true }
     }
   }
@@ -310,9 +404,9 @@ capability Coder показывает недоступность интегра�
 `displayMode: "inline"` и `availableDisplayModes: ["inline"]`.
 
 Стандартный MCP Apps `sendMessage` остаётся доменным действием и отправляет сообщение в
-штатный ACP-thread. Coder для действия «В запрос» использует `brigade.appendPrompt`, чтобы
-только дополнить штатный composer. Совместимое host action `brigade.cancel` останавливает
-turn, но не объявляется как tool MCP-сервера Coder.
+штатный ACP-thread. Шаблоны проекта, ссылки из «Файлов», diff из Git и диагностика проверок
+используют `brigade.appendPrompt`, чтобы только дополнить штатный composer. Совместимое host
+action `brigade.cancel` останавливает turn, но не объявляется как tool MCP-сервера Coder.
 
 ## Привязка UI MCP к панели
 
@@ -373,7 +467,7 @@ state раз в 3 секунды при видимом документе. Дл�
 существующий PTY не перезапускается; restart только по явному действию пользователя.
 Host должен сохранять MCP iframe mounted при просмотре preview/PTY.
 
-## `brigade.coding.getCI`
+## Проверки и `brigade.coding.getCI`
 
 ```ts
 { name: "brigade.coding.getCI", arguments: { projectPath: "repo" } }
@@ -385,17 +479,29 @@ Host подставляет активный `sessionId` и вызывает а�
 определён в `proto/brigade/v1/coding.proto`: provider/repository/commitSha,
 runs/jobs/deployments, partial/warnings, fetchedAt/refreshAfterSeconds.
 
-До вызова CI Coder делает `coder.changes` probe для текущего `projectPath`. Только
-`status: not_repository` отключает запрос CI и показывает нормальный empty state.
+Запрос относится к commit локального `HEAD`; staged, unstaged и untracked изменения в него
+не входят. До вызова provider Coder делает `coder.changes` probe для текущего `projectPath`.
+Только `status: not_repository` отключает запрос и показывает нормальный empty state.
 Тексты ошибок не парсятся, другие ошибки не маскируются под отсутствие репозитория.
 Новых protobuf-полей для этого probe не требуется.
 
 Coder показывает provider vocabulary без выдуманных статусов и выводов об успехе,
 пустые runs означают отсутствие полученных сборок. При ошибке provider или чтения
 сохраняет старые данные с timestamp; ошибки prerequisites показывает как empty state.
-Фоновое обновление не заменяет контент loader-ом.
-Выбор проекта един для Git и CI; credentials и provider API находятся в backend.
-Действий retry/deploy/cancel в текущей версии нет.
+Выбор проекта един для Git и проверок; credentials и provider API находятся в backend.
+Ссылки на pipeline, job logs, deployment logs и environment открываются через
+`app.openLink` только для HTTP(S) URL без встроенных credentials.
+
+Первый provider request выполняется при открытии вкладки «Проверки»; следующие — только
+после смены проекта, появления capability или нажатия «Обновить». Coder не опрашивает
+provider по таймеру. `refreshAfterSeconds` и `retry-after` задают cooldown ручного
+обновления; секундный interval только меняет подпись кнопки. При уходе со вкладки текущий
+request отменяется. Действий provider retry, deploy или cancel в текущей версии нет.
+
+Для неуспешного run или job действие «Разобрать с агентом» вызывает
+`brigade.appendPrompt`: передаёт `projectPath`, commit SHA, имя и status, просит определить
+причину и запрещает менять файлы или отправлять commits. Empty states prerequisites могут
+добавить такой же диагностический запрос. Turn не отправляется автоматически.
 
 Backend проверяет ownership, workspace, Git metadata, endpoint и наличие обязательного токена
 до provider limiter. Эти локальные проверки не занимают provider budget. Limiter начинается
@@ -419,7 +525,7 @@ Backend проверяет ownership, workspace, Git metadata, endpoint и на�
 
 На границе запроса также возможны `session-not-found` и `invalid-request`. При успехе backend
 возвращает `refreshAfterSeconds: 15`. Для `rate-limited` `CodingService` также устанавливает
-metadata `retry-after: 15`; host передаёт его как `retryAfterSeconds: 15`. При любой ошибке CI UI
+metadata `retry-after: 15`; host передаёт его как `retryAfterSeconds: 15`. При любой ошибке UI
 вводит cooldown не менее 30 секунд и на это время отключает ручное обновление. Для ошибок
 без metadata `retry-after` host возвращает `retryAfterSeconds: 0`.
 
@@ -433,9 +539,15 @@ metadata `retry-after: 15`; host передаёт его как `retryAfterSecon
 { content: [], structuredContent: { appended: true } }
 ```
 
-Добавить открытый file diff в существующий composer, сохранив уже набранный текст.
-**Не отправлять** turn автоматически. Coder передаёт до 8 000 символов patch вместе
-с путём проекта и файла. Host валидирует тип и размер текста.
+Добавить текст в существующий composer, сохранив уже набранный текст. **Не отправлять**
+turn автоматически. Coder использует tool для четырёх видов черновиков:
+
+- шаблон задачи на вкладке «Проект»;
+- `projectPath`, путь файла и необязательный диапазон строк из «Файлов»;
+- `projectPath`, путь, scope и до 8 000 символов patch из Git;
+- контекст ошибки `HEAD` из «Проверок».
+
+Host принимает непустую строку `text`; отдельного поля для отправки turn в этом tool нет.
 
 Ошибки host tools возвращаются через MCP `isError: true`. Для ConnectRPC ошибок host также
 передаёт структурированные поля:

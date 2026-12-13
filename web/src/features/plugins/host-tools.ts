@@ -34,9 +34,19 @@ export async function callPluginHostTool(
   stateTools: readonly string[],
   plugin: Pick<Plugin, "id" | "version">,
 ): Promise<CallToolResult | undefined> {
-  if (!["brigade.coding.getCI", "brigade.openResult", "brigade.workspace.list", "brigade.workspace.read"].includes(params.name)) return undefined;
+  if (!["brigade.coding.goals", "brigade.coding.getCI", "brigade.openResult", "brigade.workspace.list", "brigade.workspace.read"].includes(params.name)) return undefined;
   try {
     signal.throwIfAborted();
+    if (params.name === "brigade.coding.goals") {
+      if (plugin.id !== "coder") throw new Error("Цели доступны только в Coder");
+      const response = await pluginClient.mCP({
+        sessionId,
+        expectedPlugin: { id: plugin.id, version: plugin.version },
+        method: "brigade/coding/goals",
+        paramsJson: new TextEncoder().encode(JSON.stringify(params.arguments ?? {})),
+      }, { signal });
+      return { content: [], structuredContent: JSON.parse(new TextDecoder().decode(response.resultJson)) };
+    }
     if (params.name === "brigade.workspace.list") {
       const input = workspaceListSchema.parse(params.arguments);
       const response = await workspaceClient.list({ sessionId, path: input.path, pageSize: 500, pageToken: input.pageToken ?? "" }, { signal });

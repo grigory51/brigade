@@ -62,7 +62,7 @@ test("pane host advertises inline capabilities without duplicating the conversat
   await waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
   mocks.bridges[0].oninitialized();
   expect(mocks.bridgeOptions[0]).toMatchObject({ hostContext: { displayMode: "inline", availableDisplayModes: ["inline"] } });
-  expect(mocks.bridges[0].sendToolResult).toHaveBeenLastCalledWith({ content: [], structuredContent: { brigadeHost: { openResult: true } } });
+  expect(mocks.bridges[0].sendToolResult).toHaveBeenLastCalledWith({ content: [], structuredContent: { brigadeHost: { openResult: true, coding: { goals: true } } } });
   for (const [request, options] of mocks.mCP.mock.calls) {
     expect(request.expectedPlugin).toEqual({ id: "coder", version: "1" });
     expect(options.signal).toBeInstanceOf(AbortSignal);

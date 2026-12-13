@@ -1,81 +1,77 @@
+import { ArrowUpRight, ChevronRight, CornerDownLeft, FileCode2, Files, FolderPlus, GitBranch, GitFork, Globe, ListChecks, PanelsTopLeft, Play, RefreshCw, SquareTerminal, Target, X } from "lucide";
+import { createGoalsPanel, type Goal } from "./goals/Goals";
+import { icon } from "./icons";
+import { changeMark, type Changes } from "./review";
+import workbench from "./project/Workbench.svg?raw";
+import { createChecksPanel } from "./checks-panel";
 import { createBrigadeApp } from "@brigade/plugin-ui";
 import "@brigade/plugin-ui/styles.css";
 import { createGitPanel } from "./git-panel";
 import { createFilesPanel } from "./files-panel";
 import "./style.css";
+import "./project/Project.css";
+import "./goals/Goals.css";
 
 type Result = { name: string } & (
   | { kind: "web"; url: string }
   | { kind: "terminal"; command: { argv: string[]; cwd: string } }
 );
 type State = { schemaVersion: number; revision: number; projectPath?: string; results: Result[] };
-type Changes = {
-  status: "ready" | "not_repository";
-  projectPath: string;
-  scope: string;
-  base?: string;
-  mergeBase?: string;
-  files: { path: string; originalPath?: string; index: string; worktree: string; base?: string }[];
-  diff: string;
-  diffTruncated: boolean;
-  statusTruncated: boolean;
-  warnings: string[];
-};
-type CIJob = { id?: string; name?: string; status?: string; conclusion?: string; url?: string; stage?: string; allowFailure?: boolean };
-type CIRun = CIJob & { ref?: string; jobs?: CIJob[]; jobsPartial?: boolean };
-type Deployment = { id?: string; environment?: string; status?: string; url?: string; environmentUrl?: string; ref?: string; commitSha?: string };
-type CI = {
-  provider?: string;
-  repository?: string;
-  commitSha?: string;
-  runs?: CIRun[];
-  deployments?: Deployment[];
-  partial?: boolean;
-  warnings?: string[];
-  fetchedAt?: string | number;
-  refreshAfterSeconds?: number;
-};
-type Host = { openResult?: boolean; appendPrompt?: boolean; coding?: { getCI?: boolean } };
-type Panel = "results" | "files" | "changes" | "ci";
-type Job = { controller: AbortController; explicit: boolean };
-
+type Host = { openResult?: boolean; appendPrompt?: boolean; coding?: { getCI?: boolean; goals?: boolean } };
+type Panel = "goals" | "results" | "files" | "changes" | "ci";
 const app = createBrigadeApp("Brigade Coder", import.meta.env.VITE_PLUGIN_VERSION || "0.0.0-dev");
 const root = document.querySelector<HTMLDivElement>("#app")!;
 let state: State | undefined;
-let ci: CI | undefined;
 let host: Host = {};
 let panel: Panel = "results";
-let projectPath = ".";
 let connected = false;
 let stopped = false;
-let ciRefreshAt = 0;
-const jobs = new Map<Panel, Job>();
+let job: AbortController | undefined;
 const openedResults = new Map<string, number>();
 const syncingResults = new Set<string>();
 
 root.innerHTML = `
   <main class="coder">
     <nav class="coder-tabs" aria-label="Разделы Coder">
-      <button class="brigade-plugin-button" data-tab="results" aria-current="page">Результат</button>
-      <button class="brigade-plugin-button" data-tab="files">Файлы</button>
-      <button class="brigade-plugin-button" data-tab="changes">Git</button>
-      <button class="brigade-plugin-button" data-tab="ci">CI/CD</button>
+      <button class="brigade-plugin-button coder-tab" data-tab="results" aria-current="page">Проект</button>
+      <button class="brigade-plugin-button coder-tab" data-tab="goals">Цели</button>
+      <button class="brigade-plugin-button coder-tab" data-tab="files">Файлы</button>
+      <button class="brigade-plugin-button coder-tab" data-tab="changes">Git</button>
+      <button class="brigade-plugin-button coder-tab" data-tab="ci">Проверки</button>
     </nav>
-    <section id="results" class="coder-panel" aria-label="Результат">
-      <div class="coder-controls"><span>Именованные результаты</span><button class="brigade-plugin-button" data-refresh="results">Обновить</button><button class="brigade-plugin-button" data-cancel="results" hidden>Отмена</button></div>
-      <p data-status="results" role="status">Подключение к workspace…</p><p data-error="results" role="alert" hidden></p>
-      <div id="result-list"></div>
+    <div id="scope" hidden></div>
+    <section id="goals" class="coder-panel" aria-label="Цели" hidden></section>
+    <section id="results" class="coder-panel" aria-label="Проект">
+      <div class="project">
+        <header class="project-head">
+          <div class="project-art" aria-hidden="true">${workbench}</div>
+          <div class="project-heading">
+            <h1 class="project-title" id="project-name">Brigade Coder</h1>
+            <button class="brigade-plugin-button icon-action" data-refresh disabled aria-label="Обновить проект" title="Обновить проект"></button>
+            <button class="brigade-plugin-button icon-action" data-cancel hidden aria-label="Отменить обновление" title="Отменить обновление"></button>
+          </div>
+          <p class="project-intro">Опишите задачу в&nbsp;чате. Агент напишет и&nbsp;запустит код в&nbsp;среде сессии.</p>
+        </header>
+        <p id="project-status" role="status">Подключение к Brigade…</p>
+        <p id="project-error" role="alert" hidden></p>
+        <section id="launch" aria-label="Запуск" hidden>
+          <div id="result-list"></div>
+        </section>
+        <section id="local" hidden>
+          <button class="brigade-plugin-button local-head">Изменения <span class="local-count"></span></button>
+          <div id="local-files" class="local-files"></div>
+        </section>
+        <details class="project-start" open>
+          <summary class="start-title">Задачи для агента</summary>
+          <div id="tasks"></div>
+          <p id="draft-status" class="project-hint" role="status">Выберите задачу, чтобы добавить её в&nbsp;черновик чата.</p>
+        </details>
+      </div>
     </section>
     <section id="files" class="coder-files" aria-label="Файлы" hidden></section>
     <section id="changes" class="coder-git" aria-label="Git" hidden></section>
-    <section id="ci" class="coder-panel" aria-label="CI/CD" hidden>
-      <div class="coder-controls"><span>Статусы от провайдера</span><button class="brigade-plugin-button" data-refresh="ci">Обновить</button><button class="brigade-plugin-button" data-cancel="ci" hidden>Отмена</button></div>
-      <p data-status="ci" role="status"></p><p data-error="ci" role="alert" hidden></p><div id="ci-list"></div>
-    </section>
+    <section id="ci" class="coder-panel" aria-label="Проверки" hidden></section>
   </main>`;
-
-const gitPanel = createGitPanel(byId("changes"), call);
-const filesPanel = createFilesPanel(byId("files"), call);
 
 function byId<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -86,12 +82,6 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, text: string, cl
   node.textContent = text;
   node.className = className;
   return node;
-}
-
-function message(section: Panel, type: "status" | "error", text: string): void {
-  const node = root.querySelector<HTMLElement>(`[data-${type}="${section}"]`)!;
-  node.textContent = text;
-  node.hidden = !text;
 }
 
 function errorText(error: unknown): string {
@@ -119,106 +109,235 @@ async function call<T>(name: string, args: Record<string, unknown>, signal?: Abo
   return result.structuredContent as T;
 }
 
-function pending(section: Panel): void {
-  if (section === "changes" || section === "files") return;
-  const job = jobs.get(section);
-  byId(section).setAttribute("aria-busy", String(Boolean(job?.explicit)));
-  const refresh = root.querySelector<HTMLButtonElement>(`[data-refresh="${section}"]`)!;
-  const cooling = section === "ci" && Date.now() < ciRefreshAt;
-  refresh.disabled = !connected || Boolean(job) || cooling;
-  refresh.title = cooling ? `Следующее обновление через ${Math.ceil((ciRefreshAt - Date.now()) / 1000)} с` : "Обновить";
-  root.querySelector<HTMLButtonElement>(`[data-cancel="${section}"]`)!.hidden = !job?.explicit;
+let scope: Goal | undefined;
+function setScope(goal?: Goal): void {
+  scope = goal;
+  const path = goal?.worktree || state?.projectPath || ".";
+  filesPanel.setProject(path);
+  gitPanel.setProject(path);
+  const bar = byId("scope");
+  bar.hidden = !goal || (panel !== "files" && panel !== "changes");
+  for (const button of root.querySelectorAll<HTMLButtonElement>("#changes [data-chat], #changes [data-append], #files [data-append]")) {
+    button.title = goal ? "В черновик уточнения этой цели" : "В черновик основного чата";
+  }
+  bar.replaceChildren();
+  if (!goal) return;
+  const back = element("button", "", "brigade-plugin-button goal-return");
+  back.append(icon(Target), element("span", goal.objective));
+  back.title = goal.objective;
+  back.onclick = () => selectPanel("goals");
+  const clear = element("button", "К проекту", "brigade-plugin-button");
+  clear.onclick = () => { setScope(); selectPanel(panel); };
+  bar.append(back, clear);
+}
+const goals = createGoalsPanel(byId("goals"), call, selectPanel);
+async function workspaceCall<T>(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  if (scope && name === "brigade.appendPrompt") {
+    signal?.throwIfAborted();
+    goals.append(scope.id, String(args.text));
+    selectPanel("goals");
+    goals.focus();
+    return { appended: true } as T;
+  }
+  return call<T>(name, args, signal);
+}
+const filesPanel = createFilesPanel(byId("files"), workspaceCall);
+const gitPanel = createGitPanel(byId("changes"), workspaceCall, (path) => {
+  selectPanel("files");
+  filesPanel.open(path);
+});
+const checks = createChecksPanel(byId("ci"), call, async (url) => {
+  const response = await app.openLink({ url });
+  if (response.isError) throw new Error("Brigade не удалось открыть ссылку");
+});
+const refreshButton = root.querySelector<HTMLButtonElement>("[data-refresh]")!;
+const cancelButton = root.querySelector<HTMLButtonElement>("[data-cancel]")!;
+const project = root.querySelector<HTMLElement>(".project")!;
+const art = project.querySelector<HTMLElement>(".project-art")!;
+const start = project.querySelector<HTMLDetailsElement>(".project-start")!;
+const changesButton = project.querySelector<HTMLButtonElement>(".local-head")!;
+const files = project.querySelector<HTMLElement>(".local-files")!;
+const count = project.querySelector<HTMLElement>(".local-count")!;
+let snapshot: AbortController | undefined;
+let visibleChanges = "";
+changesButton.append(icon(ChevronRight));
+changesButton.addEventListener("click", () => selectPanel("changes", {}));
+refreshButton.append(icon(RefreshCw));
+cancelButton.append(icon(X));
+for (const [i, shape] of [PanelsTopLeft, Target, Files, GitBranch, ListChecks].entries()) {
+  root.querySelectorAll(".coder-tab")[i].prepend(icon(shape));
 }
 
-async function refresh(section: Panel, explicit = true): Promise<void> {
-  if (!connected || stopped) return;
-  if (section === "changes") { gitPanel.activate(); return; }
-  if (section === "files") { filesPanel.activate(); return; }
-  if (section === "ci" && Date.now() < ciRefreshAt) return;
-  if (!explicit && jobs.has(section)) return;
-  jobs.get(section)?.controller.abort();
-  if (section === "ci" && !host.coding?.getCI) {
-    message("ci", "status", "CI/CD недоступен: host не объявил интеграцию. Статусов сборки нет.");
-    return;
+function showWorkspace(visible: boolean): void {
+  if (visible !== project.classList.contains("project--active")) {
+    project.classList.toggle("project--active", visible);
   }
-  const job: Job = { controller: new AbortController(), explicit };
-  jobs.set(section, job);
-  if (explicit) message(section, "status", "Загрузка…");
-  pending(section);
+  const path = state?.projectPath || ".";
+  byId("project-name").textContent = path !== "." ? path : visible ? "Проект сессии" : "Brigade Coder";
+}
+
+async function updateSnapshot(background = false): Promise<void> {
+  if (!state || !connected || stopped) return;
+  snapshot?.abort();
+  const controller = new AbortController();
+  snapshot = controller;
+  const path = state.projectPath || ".";
+  const local = byId("local");
+  if (!background && local.hidden && project.classList.contains("project--active")) {
+    files.replaceChildren(element("p", "Читаю изменения…", "coder-muted"));
+    local.hidden = false;
+  }
+  if (!background) local.setAttribute("aria-busy", "true");
   try {
-    if (section === "results") {
-      const next = await call<State>("coder.state", {}, job.controller.signal);
-      if (jobs.get(section) !== job || job.controller.signal.aborted) return;
-      acceptState(next);
-      syncOpenedResults();
-    } else {
-      const project = await call<Changes>("coder.changes", { projectPath, scope: "unstaged" }, job.controller.signal);
-      if (jobs.get(section) !== job || job.controller.signal.aborted) return;
-      if (project.status === "not_repository") {
-        ci = undefined;
-        ciRefreshAt = Date.now() + 30_000;
-        replaceContent("ci-list", [element("p", "В workspace ещё нет Git-проекта. Попросите агента создать проект или клонировать репозиторий; CI/CD появится после настройки.", "coder-empty")]);
-        message(section, "error", "");
-        message(section, "status", "");
-        return;
-      }
-      const next = await call<CI>("brigade.coding.getCI", { projectPath }, job.controller.signal);
-      if (jobs.get(section) !== job || job.controller.signal.aborted) return;
-      ci = next;
-      ciRefreshAt = Date.now() + Math.max(15, ci.refreshAfterSeconds || 30) * 1000;
-      renderCI();
-    }
-    message(section, "error", "");
-    message(section, "status", "");
+    const data = await call<Changes>("coder.changes", { projectPath: path, scope: "staged" }, controller.signal);
+    controller.signal.throwIfAborted();
+    showWorkspace(Boolean(state.results.length || path !== "." || data.status === "ready"));
+    local.hidden = data.status === "not_repository" || !project.classList.contains("project--active");
+    const preview = data.files.slice(0, 5);
+    const key = JSON.stringify([path, data.status, data.files.length, data.statusTruncated, preview]);
+    if (key === visibleChanges) return;
+    count.textContent = data.files.length ? data.files.length + (data.statusTruncated ? "+" : "") : "";
+    const rows = preview.map(entry => {
+      const row = element("button", "", "brigade-plugin-button local-file");
+      const codes = [...new Set([entry.index, entry.worktree].map(code => code.trim()).filter(Boolean))];
+      row.dataset.focus = "file:" + entry.path;
+      const name = element("span", entry.path, "local-path");
+      row.title = entry.path;
+      row.append(icon(FileCode2), name);
+      for (const code of codes) row.append(changeMark(code));
+      row.addEventListener("click", () => selectPanel("changes", { path: entry.path }));
+      return row;
+    });
+    replaceContent("local-files", rows.length ? rows : [element("p", "Нет локальных изменений", "coder-muted")]);
+    visibleChanges = key;
   } catch (error) {
-    if (jobs.get(section) !== job) return;
-    if (job.controller.signal.aborted) {
-      message(section, "status", "Загрузка отменена. Показаны ранее полученные данные, если они были.");
-    } else {
-      message(section, "error", errorText(error));
-      message(section, "status", "");
-      if (section === "ci") {
-        const retry = error instanceof HostError ? error.retryAfterSeconds : 0;
-        ciRefreshAt = Date.now() + Math.max(30, retry) * 1000;
-        if (error instanceof HostError) {
-          const prerequisites: Record<string, string> = {
-            "no-remote": "CI/CD ещё не подключён: у проекта нет remote origin. Добавьте GitHub или GitLab репозиторий через агента.",
-            "no-head": "В проекте ещё нет коммитов. CI/CD появится после первого коммита и его отправки в репозиторий.",
-            "not-configured": "Для этого репозитория не настроен CI-провайдер или обязательный токен. Проверьте настройки инстанса и секреты MCP.",
-          };
-          if (prerequisites[error.reason]) {
-            ci = undefined;
-            replaceContent("ci-list", [element("p", prerequisites[error.reason], "coder-empty")]);
-            message(section, "error", "");
-          } else {
-            const failures: Record<string, string> = {
-              "rate-limited": "Достигнут лимит запросов CI. Обновление повторится автоматически; предыдущие данные сохранены.",
-              "unsupported-workspace": "CI/CD не может безопасно прочитать Git-метаданные этого проекта. Проверьте remote и расположение .git внутри workspace.",
-              "workspace-unavailable": "Не удалось прочитать Git-метаданные проекта. Проверьте доступность workspace и репозитория.",
-              "credentials": "CI-провайдер отклонил доступ. Проверьте токен и его права на этот репозиторий.",
-              "upstream": "CI-провайдер временно недоступен. Предыдущие данные сохранены; запрос повторится автоматически.",
-              "deadline-exceeded": "CI-провайдер не ответил вовремя. Повторим запрос автоматически.",
-            };
-            message(section, "error", failures[error.reason] || error.message);
-          }
-        }
-      }
+    if (!controller.signal.aborted) {
+      visibleChanges = "";
+      count.textContent = "";
+      local.hidden = false;
+      files.replaceChildren(element("p", "Не удалось прочитать Git. " + errorText(error), "coder-muted"));
     }
   } finally {
-    if (jobs.get(section) === job) {
-      jobs.delete(section);
-      pending(section);
+    if (snapshot === controller) {
+      snapshot = undefined;
+      local.setAttribute("aria-busy", "false");
+    }
+  }
+}
+
+const tasks = [
+  [FolderPlus, "Создать проект с нуля", "Создай в этой сессии новый проект. Проверь, что он запускается, добавь тесты и подготовь предпросмотр или команду запуска. Задача: "],
+  [GitFork, "Клонировать репозиторий", "Клонируй репозиторий в отдельную папку этой сессии, выбери его как проект и изучи инструкции по запуску и тестам. Адрес репозитория: "],
+  [Play, "Запустить текущий проект", "Изучи текущий проект и инструкции по запуску. Проверь зависимости. Для веб-приложения запусти сервер и подготовь предпросмотр, для консольной программы добавь команду запуска в Coder."],
+] as const;
+for (const [shape, label, prompt] of tasks) {
+  const button = element("button", "", "brigade-plugin-button project-action");
+  button.append(icon(shape, 18), element("span", label), icon(CornerDownLeft));
+  button.disabled = true;
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    message("draft-status", "Добавляю в чат…");
+    try {
+      const result = await call<{ appended: boolean }>("brigade.appendPrompt", { text: prompt });
+      if (!result.appended) throw new Error("Не удалось добавить запрос");
+      message("draft-status", "Запрос добавлен в поле ввода. Проверьте и отправьте его в чате.");
+    } catch (error) {
+      message("draft-status", errorText(error));
+    } finally {
+      button.disabled = !host.appendPrompt;
+      button.removeAttribute("aria-busy");
+    }
+  });
+  byId("tasks").append(button);
+}
+
+function selectPanel(next: Panel, change?: { path?: string }): void {
+  if (panel === "ci" && next !== "ci") checks.deactivate();
+  if (panel === "goals" && (next === "files" || next === "changes")) {
+    setScope(goals.selection());
+  }
+  panel = next;
+  if (panel === "results" || panel === "ci") setScope();
+  byId("scope").hidden = !scope || (panel !== "files" && panel !== "changes");
+  for (const tab of root.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
+    const current = tab.dataset.tab === panel;
+    byId(tab.dataset.tab!).hidden = !current;
+    if (current) {
+      tab.setAttribute("aria-current", "page");
+      tab.focus({ preventScroll: true });
+    } else tab.removeAttribute("aria-current");
+  }
+  if (panel === "goals") goals.activate();
+  if (panel === "changes") gitPanel.activate(change);
+  if (panel === "files") filesPanel.activate();
+  if (panel === "ci") checks.activate();
+  if (panel === "results") void refresh();
+}
+
+function message(id: string, text: string): void {
+  const node = byId(id);
+  node.textContent = text;
+  node.hidden = !text;
+}
+
+async function refresh(explicit = true): Promise<void> {
+  if (!connected || stopped || (job && !explicit)) return;
+  job?.abort();
+  const controller = new AbortController();
+  job = controller;
+  if (explicit) {
+    refreshButton.hidden = true;
+    refreshButton.disabled = true;
+    cancelButton.hidden = false;
+    byId("results").setAttribute("aria-busy", "true");
+    message("project-status", "Обновляю проект…");
+  }
+  try {
+    const next = await call<State>("coder.state", {}, controller.signal);
+    controller.signal.throwIfAborted();
+    const unchanged = state && next.revision <= state.revision;
+    acceptState(next);
+    // Agent edits do not necessarily change the project's launch configuration.
+    if (unchanged && panel === "results" && !snapshot) void updateSnapshot(!explicit);
+    message("project-error", "");
+    syncOpenedResults();
+  } catch (error) {
+    if (!controller.signal.aborted) message("project-error", errorText(error));
+  } finally {
+    if (job === controller) {
+      job = undefined;
+      refreshButton.hidden = false;
+      refreshButton.disabled = false;
+      cancelButton.hidden = true;
+      byId("results").setAttribute("aria-busy", "false");
+      message("project-status", controller.signal.aborted ? "Обновление отменено" : "");
     }
   }
 }
 
 function acceptState(next: State): void {
   if (next.schemaVersion !== 1 || !Number.isSafeInteger(next.revision) || !Array.isArray(next.results)) {
-    throw new Error("Неподдерживаемый формат Coder state");
+    throw new Error("Неподдерживаемый формат проекта");
   }
   if (state && next.revision <= state.revision) return;
+  const switched = !state || state.projectPath !== next.projectPath;
+  if (switched || Boolean(state?.results.length) !== Boolean(next.results.length)) start.open = !next.results.length;
   state = next;
-  if ((next.projectPath || ".") !== projectPath) changeProject(next.projectPath || ".");
+  if (switched) {
+    visibleChanges = "";
+    byId("local").hidden = true;
+    files.replaceChildren();
+    message("draft-status", "Выберите задачу, чтобы добавить её в черновик чата.");
+  }
+  const path = next.projectPath || ".";
+  if (switched) {
+    setScope();
+    goals.setProject(path);
+  }
+  checks.setProject(path);
+  if (switched || next.results.length) showWorkspace(Boolean(next.results.length || path !== "."));
+  void updateSnapshot();
   renderResults();
   if (panel === "changes") gitPanel.refresh();
 }
@@ -231,7 +350,7 @@ function syncOpenedResults(): void {
     syncingResults.add(name);
     void call<{ opened: boolean }>("brigade.openResult", { stateTool: "coder.state", name, revision, activate: false })
       .then((response) => { if (response.opened) openedResults.set(name, revision); })
-      .catch((error) => message("results", "error", `Не удалось обновить открытый результат: ${errorText(error)}`))
+      .catch((error) => message("project-error", `Не удалось обновить открытый результат: ${errorText(error)}`))
       .finally(() => syncingResults.delete(name));
   }
 }
@@ -252,33 +371,36 @@ function replaceContent(id: string, nodes: Node[]): void {
 function renderResults(): void {
   if (!state) return;
   const nodes: HTMLElement[] = [];
-  if (!state.results.length) {
-    const empty = element("div", "", "coder-empty");
-    empty.append(element("strong", "Начните с задачи в чате"), element("p", "Проекта ещё может не быть. Попросите агента создать его с нуля или клонировать репозиторий. Preview и terminal results появятся здесь."));
-    nodes.push(empty);
-  }
+  byId("launch").hidden = !state.results.length;
   for (const result of state.results) {
-    const card = element("article", "", "coder-card");
-    card.append(element("small", result.kind === "web" ? "WEB PREVIEW" : "TERMINAL"), element("h2", result.name));
-    card.append(element("pre", result.kind === "web" ? result.url : JSON.stringify(result.command.argv, null, 2), "coder-result-value"));
-    if (result.kind === "terminal") card.append(element("p", `cwd: ${result.command.cwd} · регистрация не запускает команду`, "coder-muted"));
-    const button = element("button", result.kind === "web" ? "Открыть preview" : "Открыть терминал", "brigade-plugin-button");
-    button.type = "button";
-    button.dataset.focus = result.name;
+    const row = element("article", "", "launch-row");
+    const detail = element("div", "", "launch-info");
+    const kind = element("span", result.kind === "web" ? "Веб-приложение" : "Терминал", "launch-kind");
+    kind.prepend(icon(result.kind === "web" ? Globe : SquareTerminal));
+    detail.append(kind, element("strong", result.name, "launch-name"));
+    if (result.kind === "terminal") {
+      const command = result.command.argv.map(arg => /^[\w./:@-]+$/.test(arg) ? arg : JSON.stringify(arg)).join(" ");
+      detail.append(element("code", command, "launch-command"));
+      detail.append(element("span", `Папка: ${result.command.cwd} · После подтверждения`, "coder-muted"));
+    }
+    const button = element("button", result.kind === "web" ? "Открыть превью" : "В терминал", "brigade-plugin-button");
+    button.classList.add("launch-open");
+    button.append(icon(result.kind === "web" ? ArrowUpRight : Play));
+    button.dataset.focus = "launch:" + result.name;
     button.disabled = !host.openResult || !connected;
-    const notice = element("p", host.openResult ? "" : "Открытие результатов требует поддержки host.", "coder-muted");
+    const notice = element("p", host.openResult ? "" : "Для открытия обновите Brigade.", "launch-notice");
     notice.setAttribute("role", "status");
     button.addEventListener("click", async () => {
       button.disabled = true;
       button.setAttribute("aria-busy", "true");
-      notice.textContent = "Открываю в host…";
+      notice.textContent = "Открываю…";
       try {
         const revision = state!.revision;
         const response = await call<{ opened: boolean }>("brigade.openResult", { stateTool: "coder.state", name: result.name, revision, activate: true });
-        if (!response.opened) throw new Error("Host не подтвердил открытие результата");
+        if (!response.opened) throw new Error("Не удалось открыть вкладку");
         openedResults.set(result.name, revision);
         syncOpenedResults();
-        notice.textContent = "Открыто в host. Запуск terminal command подтверждается отдельно.";
+        notice.textContent = "";
       } catch (error) {
         notice.textContent = errorText(error);
       } finally {
@@ -286,148 +408,70 @@ function renderResults(): void {
         button.removeAttribute("aria-busy");
       }
     });
-    card.append(button, notice);
-    nodes.push(card);
+    if (!nodes.length) {
+      row.classList.add("launch-row--main");
+      row.append(art);
+    }
+    row.append(detail, button, notice);
+    nodes.push(row);
   }
+  if (!nodes.length) project.querySelector(".project-head")!.prepend(art);
   replaceContent("result-list", nodes);
 }
 
-function safeLink(url: string | undefined, label: string): HTMLElement | undefined {
-  if (!url) return undefined;
-  try {
-    const parsed = new URL(url);
-    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return undefined;
-  } catch { return undefined; }
-  const button = element("button", label, "brigade-plugin-button");
-  button.type = "button";
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    button.setAttribute("aria-busy", "true");
-    try {
-      const response = await app.openLink({ url });
-      if (response.isError) throw new Error("Host отклонил ссылку");
-    } catch (error) {
-      message("ci", "error", errorText(error));
-    } finally {
-      button.disabled = false;
-      button.removeAttribute("aria-busy");
-    }
-  });
-  return button;
+function updateCapabilities(): void {
+  const canAppend = connected && !!host.appendPrompt;
+  for (const button of root.querySelectorAll<HTMLButtonElement>(".project-action")) button.disabled = !canAppend;
+  gitPanel.setCanAppend(canAppend);
+  filesPanel.setCanAppend(canAppend);
+  goals.setEnabled(connected && !!host.coding?.goals);
+  checks.setCapabilities(connected && !!host.coding?.getCI, canAppend);
+  renderResults();
 }
 
-function renderCI(): void {
-  if (!ci) return;
-  const nodes: HTMLElement[] = [];
-  nodes.push(element("p", `${ci.provider || "Провайдер не указан"} · ${ci.repository || "Репозиторий не указан"} · ${ci.commitSha || "SHA не указан"}`, "coder-muted"));
-  if (ci.fetchedAt) nodes.push(element("p", `Получено: ${new Date(Number(ci.fetchedAt)).toLocaleString()}`, "coder-muted"));
-  if (ci.partial) nodes.push(element("p", "Данные неполные. Это не означает успешную сборку.", "coder-warning"));
-  for (const warning of ci.warnings || []) nodes.push(element("p", warning, "coder-warning"));
-  for (const run of ci.runs || []) {
-    const card = element("article", "", "coder-card");
-    card.append(element("h2", run.name || run.id || "Pipeline"), element("p", [run.status || "Статус не указан", run.conclusion, run.ref].filter(Boolean).join(" · ")));
-    for (const job of run.jobs || []) {
-      const row = element("div", `${job.stage ? `${job.stage} / ` : ""}${job.name || job.id || "Job"}: ${job.status || "Статус не указан"}${job.conclusion ? ` / ${job.conclusion}` : ""}${job.allowFailure ? " · allow failure" : ""}`, "coder-job");
-      const link = safeLink(job.url, "Логи");
-      if (link) row.append(link);
-      card.append(row);
-    }
-    if (run.jobsPartial) card.append(element("p", "Список jobs неполный", "coder-warning"));
-    const link = safeLink(run.url, "Открыть pipeline");
-    if (link) card.append(link);
-    nodes.push(card);
-  }
-  if (!(ci.runs || []).length) nodes.push(element("p", "Провайдер не вернул сборок для этого commit. Это не успешный CI."));
-  nodes.push(element("h2", "Deployments"));
-  for (const deployment of ci.deployments || []) {
-    const card = element("article", "", "coder-card");
-    card.append(element("h3", deployment.environment || deployment.id || "Deployment"), element("p", `${deployment.status || "Статус не указан"} · ${deployment.ref || deployment.commitSha || "Ref не указан"}`));
-    for (const link of [safeLink(deployment.url, "Логи deployment"), safeLink(deployment.environmentUrl, "Открыть environment")]) if (link) card.append(link);
-    nodes.push(card);
-  }
-  if (!(ci.deployments || []).length) nodes.push(element("p", "Провайдер не вернул deployments."));
-  replaceContent("ci-list", nodes);
+for (const tab of root.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
+  tab.addEventListener("click", () => selectPanel(tab.dataset.tab as Panel));
 }
-
-root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((button) => {
-  button.addEventListener("click", () => {
-    panel = button.dataset.tab as Panel;
-    for (const name of ["results", "files", "changes", "ci"] as const) byId(name).hidden = name !== panel;
-    root.querySelectorAll<HTMLElement>("[data-tab]").forEach((tab) => {
-      if (tab.dataset.tab === panel) tab.setAttribute("aria-current", "page");
-      else tab.removeAttribute("aria-current");
-    });
-    if (panel === "changes") gitPanel.activate();
-    else if (panel === "files") filesPanel.activate();
-    else if ((panel === "results" && !state) || (panel === "ci" && !ci)) void refresh(panel);
-  });
-});
-root.querySelectorAll<HTMLButtonElement>('[data-refresh="results"], [data-refresh="ci"]').forEach((button) => button.addEventListener("click", () => void refresh(button.dataset.refresh as Panel)));
-root.querySelectorAll<HTMLButtonElement>("[data-cancel]").forEach((button) => button.addEventListener("click", () => jobs.get(button.dataset.cancel as Panel)?.controller.abort()));
-function changeProject(next: string): void {
-  projectPath = next;
-  gitPanel.setProject(next);
-  filesPanel.setProject(next);
-  for (const name of ["ci"] as const) {
-    jobs.get(name)?.controller.abort();
-    jobs.delete(name);
-    message(name, "error", "");
-    message(name, "status", "Данные нового проекта ещё не загружены.");
-    pending(name);
-  }
-  ci = undefined;
-  ciRefreshAt = 0;
-  byId("ci-list").replaceChildren();
-  if (panel === "ci") void refresh(panel);
-}
+refreshButton.addEventListener("click", () => void refresh());
+cancelButton.addEventListener("click", () => job?.abort());
 
 app.ontoolresult = (result) => {
   try {
     const data = result.structuredContent;
     if (!data || result.isError) return;
     if (data.brigadeHost && typeof data.brigadeHost === "object") {
-      const next = data.brigadeHost as Host;
-      if (JSON.stringify([host.openResult, host.appendPrompt, host.coding]) !== JSON.stringify([next.openResult, next.appendPrompt, next.coding])) {
-        host = next;
-        renderResults();
-        gitPanel.setCanAppend(Boolean(host.appendPrompt));
-        if (panel === "ci" && !ci) void refresh("ci");
-      }
+      host = data.brigadeHost as Host;
+      updateCapabilities();
     } else if (data.schemaVersion === 1) {
       acceptState(data as State);
       syncOpenedResults();
     }
-  } catch (error) { message("results", "error", errorText(error)); }
+  } catch (error) { message("project-error", errorText(error)); }
 };
 
 const polling = window.setInterval(() => {
-  if (!connected || stopped || document.hidden) return;
-  pending("ci");
-  void refresh("results", false);
-  if (panel === "ci" && host.coding?.getCI && Date.now() >= ciRefreshAt) void refresh("ci", false);
+  if (!document.hidden) void refresh(false);
 }, 3000);
 
 window.addEventListener("pagehide", () => {
   stopped = true;
   window.clearInterval(polling);
-  jobs.forEach((job) => job.controller.abort());
+  job?.abort();
+  snapshot?.abort();
+  goals.close();
+  checks.close();
   gitPanel.close();
   filesPanel.close();
   void app.close();
 });
 
-for (const name of ["results", "changes", "ci"] as const) pending(name);
-
 void app.connect().then(() => {
   connected = true;
   gitPanel.connect();
   filesPanel.connect();
-  for (const name of ["results", "changes", "ci"] as const) pending(name);
-  renderResults();
-  gitPanel.setCanAppend(Boolean(host.appendPrompt));
-  if (panel !== "results") void refresh(panel);
-  return refresh("results");
+  updateCapabilities();
+  return refresh();
 }).catch((error) => {
-  message("results", "status", "");
-  message("results", "error", `Нет подключения к host: ${errorText(error)}`);
+  message("project-status", "");
+  message("project-error", `Нет связи с Brigade. Откройте Coder из чата или перезагрузите страницу. ${errorText(error)}`);
 });

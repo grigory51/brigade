@@ -15,6 +15,7 @@ import (
 	"github.com/grigory51/brigade/backend/internal/acp"
 	"github.com/grigory51/brigade/backend/internal/agui"
 	"github.com/grigory51/brigade/backend/internal/eventlog"
+	"github.com/grigory51/brigade/backend/internal/plugin"
 )
 
 // service реализует brigadev1connect.AgentDaemonServiceHandler поверх Daemon.
@@ -62,11 +63,18 @@ func (s *service) Configure(ctx context.Context, req *connect.Request[v1.DaemonC
 func (s *service) PluginMCP(ctx context.Context, req *connect.Request[v1.DaemonPluginMCPRequest]) (*connect.Response[v1.DaemonPayloadResponse], error) {
 	s.d.mu.Lock()
 	runtime := s.d.plugin
+	parent := s.d.client
 	s.d.mu.Unlock()
 	if runtime == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("session has no experience plugin"))
 	}
-	result, err := runtime.Dispatch(ctx, req.Msg.Method, req.Msg.ParamsJson)
+	var result []byte
+	var err error
+	if req.Msg.Method == plugin.GoalsMethod {
+		result, err = runtime.CoderGoals(ctx, parent, req.Msg.ParamsJson)
+	} else {
+		result, err = runtime.Dispatch(ctx, req.Msg.Method, req.Msg.ParamsJson)
+	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}

@@ -83,7 +83,7 @@ func TestSelectHasFullAccessValues(t *testing.T) {
 		{Name: "Agent full access", Value: "agent-full-access"},
 	}
 	options := acpsdk.SessionConfigSelectOptions{Ungrouped: &values}
-	if !selectHasValue(options, "agent-full-access") || selectHasValue(options, "bypassPermissions") {
+	if !SelectHasValue(options, "agent-full-access") || SelectHasValue(options, "bypassPermissions") {
 		t.Fatalf("unexpected full-access options: %+v", options)
 	}
 }

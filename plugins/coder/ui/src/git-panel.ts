@@ -1,19 +1,155 @@
 import "@web-git-graph/web/register";
 import type { GitGraphProvider, WebGitGraphElement } from "@web-git-graph/web";
 import type { GitGraphCommit, GitGraphComparison, GitGraphFileDiff, GitGraphRevision } from "@web-git-graph/protocol";
-import { html as renderDiff } from "diff2html";
-import { ColorSchemeType } from "diff2html/lib/types";
-import "diff2html/bundles/css/diff2html.min.css";
+import compiledTemplates from "virtual:patch-templates";
+import { html as renderDiff, parse } from "diff2html";
+import { ArrowDown, ArrowUp, GitBranch, WrapText } from "lucide";
+import { icon } from "./icons";
+import { createReview } from "./review";
+import "./git-panel.css";
 
 type CallTool = <T>(name: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<T>;
+const renderedPatches = new WeakMap<HTMLElement, string>();
 
-export function createGitPanel(container: HTMLElement, call: CallTool) {
+function showPatch(container: HTMLElement, patch?: string): void {
+  if (!patch) { container.replaceChildren(); return; }
+  if (container.querySelector(".patch-document") && renderedPatches.get(container) === patch) return;
+  const focusedAction = container.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.patchAction : undefined;
+  const scroll = { top: container.scrollTop, left: container.scrollLeft };
+  const parsed = parse(patch);
+  const markup = renderDiff(parsed, {
+    drawFileList: false, outputFormat: "line-by-line", matching: "lines",
+    compiledTemplates,
+  });
+  const wrapEnabled = container.classList.contains("patch--wrap");
+  container.innerHTML = markup;
+  renderedPatches.set(container, patch);
+  container.tabIndex = 0;
+  container.setAttribute("role", "region");
+  container.setAttribute("aria-label", "Изменения файла: слева старые номера строк, справа новые");
+  for (const mark of container.querySelectorAll("ins, del")) mark.classList.add("patch-word");
+  const toolbar = document.createElement("div");
+  toolbar.className = "patch-toolbar";
+  const stats = document.createElement("div");
+  stats.className = "patch-stats";
+  stats.title = "Количество строк в показанном фрагменте diff";
+  const label = document.createElement("span");
+  label.className = "patch-stats__label";
+  label.textContent = "Строки в diff";
+  stats.append(label);
+  for (const [kind, sign, count, name] of [
+    ["added", "+", parsed.reduce((sum, file) => sum + file.addedLines, 0), "Добавлено"],
+    ["deleted", "−", parsed.reduce((sum, file) => sum + file.deletedLines, 0), "Удалено"],
+  ] as const) {
+    const value = document.createElement("span");
+    value.className = "patch-stats__value";
+    if (count) value.dataset.kind = kind;
+    value.textContent = `${sign}${count.toLocaleString("ru-RU")}`;
+    value.setAttribute("aria-label", `${name}: ${count}`);
+    stats.append(value);
+  }
+  toolbar.append(stats);
+  const hunks = [...container.querySelectorAll<HTMLElement>(".patch-hunk")];
+  let hunkIndex = -1;
+  for (const [shape, direction, name] of [[ArrowUp, -1, "Предыдущий блок изменений"], [ArrowDown, 1, "Следующий блок изменений"]] as const) {
+    const button = document.createElement("button");
+    button.className = "brigade-plugin-button patch-action";
+    button.type = "button";
+    button.dataset.patchAction = String(direction);
+    button.title = name;
+    button.setAttribute("aria-label", name);
+    button.disabled = hunks.length === 0;
+    button.append(icon(shape, 14));
+    button.addEventListener("click", () => {
+      hunkIndex = hunkIndex < 0 ? direction === 1 ? 0 : hunks.length - 1 : (hunkIndex + direction + hunks.length) % hunks.length;
+      const target = hunks[hunkIndex];
+      container.scrollTop += target.getBoundingClientRect().top - container.getBoundingClientRect().top - toolbar.offsetHeight;
+    });
+    toolbar.append(button);
+  }
+  const wrap = document.createElement("button");
+  wrap.type = "button";
+  wrap.dataset.patchAction = "wrap";
+  wrap.className = "brigade-plugin-button patch-action";
+  wrap.title = "Перенос длинных строк";
+  wrap.setAttribute("aria-label", wrap.title);
+  wrap.setAttribute("aria-pressed", String(wrapEnabled));
+  wrap.append(icon(WrapText, 16));
+  wrap.addEventListener("click", () => wrap.setAttribute("aria-pressed", String(container.classList.toggle("patch--wrap"))));
+  toolbar.append(wrap);
+  container.prepend(toolbar);
+  container.scrollTop = scroll.top;
+  container.scrollLeft = scroll.left;
+  if (focusedAction) container.querySelector<HTMLElement>(`[data-patch-action="${focusedAction}"]`)?.focus({ preventScroll: true });
+}
+
+export function createGitPanel(container: HTMLElement, call: CallTool, openFile: (path: string) => void) {
+  container.classList.add("git-panel");
   container.innerHTML = `
-    <p class="coder-git-status" role="status">Подключение к workspace…</p>
+    <nav class="git-modes" aria-label="Git">
+      <button class="brigade-plugin-button git-mode" aria-pressed="true">Изменения</button>
+      <button class="brigade-plugin-button git-mode" aria-pressed="false">История</button>
+      <span class="git-project" title=".">Проект</span>
+      <button class="brigade-plugin-button icon-action" data-refresh aria-label="Обновить изменения" title="Обновить изменения"></button>
+    </nav>
+    <section class="review" aria-label="Изменения"></section>
+    <section class="coder-git" aria-label="История" hidden></section>`;
+  const [changes, history] = container.querySelectorAll("section");
+  const [changesButton, historyButton, refresh] = container.querySelectorAll("button");
+  const review = createReview(changes, refresh, call, openFile, showPatch, () => { setHistory(true); activate(); });
+  const graph = createHistory(history, call);
+  const project = container.querySelector<HTMLElement>(".git-project")!;
+  project.prepend(icon(GitBranch, 14));
+  let active = false;
+  function activate(change?: { path?: string }) {
+    active = true;
+    if (change) setHistory(false);
+    refresh.hidden = !history.hidden;
+    if (change) review.show(change.path);
+    else if (history.hidden) review.activate();
+    else graph.activate();
+  }
+  function setHistory(visible: boolean) {
+    changes.hidden = visible;
+    history.hidden = !visible;
+    changesButton.setAttribute("aria-pressed", String(!visible));
+    historyButton.setAttribute("aria-pressed", String(visible));
+  }
+  for (const button of [changesButton, historyButton]) {
+    button.addEventListener("click", () => {
+      setHistory(button === historyButton);
+      activate();
+    });
+  }
+  return {
+    connect() { graph.connect(); review.connect(); },
+    activate,
+    refresh() {
+      if (!active) return;
+      if (history.hidden) review.activate();
+      else graph.refresh();
+    },
+    setProject(path: string) {
+      const parts = path.split("/").filter(Boolean);
+      const worktree = /(?:^|\/)\.brigade\/coder\/worktrees\/([^/]+)\/([^/]+)\/?$/.exec(path);
+      const worktreeName = worktree && (worktree[2].length > 16 ? `…${worktree[2].slice(-8)}` : worktree[2]);
+      project.replaceChildren(icon(GitBranch, 14), document.createTextNode(worktree ? `Worktree · ${worktreeName}` : path === "." ? "Проект" : parts.at(-1) ?? path));
+      project.title = worktree ? `Рабочая копия сессии ${worktree[1]}\n${path}` : path;
+      review.setProject(path); graph.setProject(path);
+    },
+    setCanAppend(value: boolean) { review.setCanAppend(value); graph.setCanAppend(value); },
+    close() { review.close(); graph.close(); },
+  };
+}
+
+function createHistory(container: HTMLElement, call: CallTool) {
+  container.innerHTML = `
+    <p class="coder-git-status" role="status">Загружаю историю…</p>
     <div class="coder-git-graph"></div>
     <section class="coder-git-file" aria-label="Изменения файла" hidden>
-      <header><strong></strong><button class="brigade-plugin-button" data-append disabled>В запрос</button><button class="brigade-plugin-button" data-close aria-label="Закрыть diff">×</button></header>
+      <header><strong></strong><button class="brigade-plugin-button" data-append disabled>В чат</button><button class="brigade-plugin-button" data-close aria-label="Закрыть diff">×</button></header>
       <p role="status" hidden></p><p role="alert" hidden></p>
+      <button class="brigade-plugin-button review-retry" type="button" data-retry hidden>Повторить загрузку diff</button>
       <div class="coder-git-diff"></div>
     </section>`;
   const status = container.querySelector<HTMLElement>(".coder-git-status")!;
@@ -24,6 +160,10 @@ export function createGitPanel(container: HTMLElement, call: CallTool) {
   const fileStatus = filePanel.querySelector<HTMLElement>('[role="status"]')!;
   const fileError = filePanel.querySelector<HTMLElement>('[role="alert"]')!;
   const append = filePanel.querySelector<HTMLButtonElement>("[data-append]")!;
+  const retry = filePanel.querySelector<HTMLButtonElement>("[data-retry]")!;
+  const theme = matchMedia("(prefers-color-scheme: light)");
+  const updateTheme = () => { if (graph) graph.theme = theme.matches ? "light" : "dark"; };
+  theme.addEventListener("change", updateTheme);
   let graph: WebGitGraphElement | undefined;
   let projectPath = ".";
   let connected = false;
@@ -34,7 +174,7 @@ export function createGitPanel(container: HTMLElement, call: CallTool) {
   let selectedCommit: GitGraphCommit | undefined;
   let comparison: GitGraphComparison | undefined;
   let fileDiff: GitGraphFileDiff | undefined;
-  let reloadFile: (() => void) | undefined;
+  let reloadFile: ((background?: boolean) => void) | undefined;
   let appendRequest: AbortController | undefined;
 
   const closeFile = () => {
@@ -43,12 +183,13 @@ export function createGitPanel(container: HTMLElement, call: CallTool) {
     reloadFile = undefined;
     appendRequest?.abort();
     appendRequest = undefined;
-    append.textContent = "В запрос";
+    append.textContent = "В чат";
     filePanel.hidden = true;
     graph?.removeAttribute("preview-open");
     container.classList.remove("has-file");
   };
   filePanel.querySelector("[data-close]")!.addEventListener("click", closeFile);
+  retry.addEventListener("click", () => reloadFile?.(false));
 
   function mount(): void {
     if (!connected || !active || graph) return;
@@ -56,7 +197,7 @@ export function createGitPanel(container: HTMLElement, call: CallTool) {
     graph = current;
     current.setAttribute("hosted", "");
     current.setAttribute("details-position", "bottom");
-    current.theme = "dark";
+    current.theme = theme.matches ? "light" : "dark";
     current.columns = "date,author,commit";
     current.dateFormat = "relative";
     current.avatars = false;
@@ -136,12 +277,12 @@ export function createGitPanel(container: HTMLElement, call: CallTool) {
         fileStatus.textContent = background ? "Обновление diff…" : "Загрузка diff…";
         fileStatus.hidden = background;
         fileError.hidden = true;
+        retry.hidden = true;
         filePanel.setAttribute("aria-busy", "true");
         void request<GitGraphFileDiff>("coder.git_diff", { base, head, path, context: 3 }, job.signal).then((result) => {
           if (fileRequest !== job || job.signal.aborted) return;
           fileDiff = result;
-          const markup = result.patch ? renderDiff(result.patch, { drawFileList: false, outputFormat: "line-by-line", colorScheme: ColorSchemeType.DARK }) : "";
-          if (diff.innerHTML !== markup) diff.innerHTML = markup;
+          showPatch(diff, result.patch);
           fileStatus.textContent = result.truncated ? "Показана только часть diff: достигнут лимит размера." : result.unavailableReason ?? (result.binary ? "Бинарный файл — текстовый diff недоступен." : result.patch ? "" : "Нет текстовых изменений.");
           fileStatus.hidden = !fileStatus.textContent;
           append.disabled = !canAppend || !result.patch || Boolean(appendRequest);
@@ -150,11 +291,12 @@ export function createGitPanel(container: HTMLElement, call: CallTool) {
           fileStatus.hidden = true;
           fileError.textContent = error instanceof Error ? error.message : String(error);
           fileError.hidden = false;
+          retry.hidden = false;
         }).finally(() => {
           if (fileRequest === job) filePanel.setAttribute("aria-busy", "false");
         });
       };
-      reloadFile = () => load(true);
+      reloadFile = (background = true) => load(background);
       load();
     });
     current.provider = provider;
@@ -177,7 +319,7 @@ export function createGitPanel(container: HTMLElement, call: CallTool) {
     } finally {
       if (appendRequest !== request) return;
       appendRequest = undefined;
-      append.textContent = "В запрос";
+      append.textContent = "В чат";
       append.disabled = !canAppend || !fileDiff?.patch;
     }
   });
@@ -201,6 +343,6 @@ export function createGitPanel(container: HTMLElement, call: CallTool) {
       status.hidden = false;
       mount();
     },
-    close() { lifetime.abort(); closeFile(); graphHost.replaceChildren(); },
+    close() { theme.removeEventListener("change", updateTheme); lifetime.abort(); closeFile(); graphHost.replaceChildren(); },
   };
 }

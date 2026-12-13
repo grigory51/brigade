@@ -1,0 +1,8 @@
+/* @pierre/trees renders its rows in a shadow root. */
+[data-file-tree-search-container][data-open="false"] { display: none; }
+[data-file-tree-search-container] { padding-inline: 8px; }
+[data-file-tree-search-input] { min-height: 30px; border-radius: 5px; }
+[data-type="item"] { font-weight: 400; }
+[data-type="item"][data-item-focused]:not(:focus-visible)::before { outline: none; }
+[data-item-section="spacing"] { padding-left: 0; margin-right: -4px; }
+[data-item-section="spacing-item"] { width: 12px; margin: 0; border: 0; }
