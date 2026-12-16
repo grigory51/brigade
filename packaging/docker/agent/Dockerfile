@@ -77,11 +77,11 @@ RUN apt-get update \
 # session/set_config_option рассинхронивался с SDK — adapter рапортовал новую модель, а
 # отвечала старая.)
 #
-# Эта строка ARG — ЕДИНЫЙ источник версии адаптера: scripts/make-app.sh вычитывает её
-# отсюда для агент-рантайма в Brigade.app, чтобы .app и контейнер не разъезжались.
-# Формат строки (`ARG ACP_ADAPTER_VERSION=<spec>`) менять только вместе со скриптом.
+# scripts/make-app.sh читает обе версии адаптеров из ARG для Brigade.app.
 ARG ACP_ADAPTER_VERSION=^0.62.0
-ARG CODEX_ACP_VERSION=^1.1.7
+# codex-acp использует собственную зависимость @openai/codex, а не CLI из PATH.
+# Для GPT-6.3 Astra нужен Codex >=0.177.0; адаптер 2.16.0 требует ^0.177.4.
+ARG CODEX_ACP_VERSION=^2.16.0
 
 # claude-cli и acp-adapter — отдельными слоями: CLI-сессии адаптер не нужен, ACP-сессии не
 # нужен интерактивный claude. --prefix кладёт пакет со своими bin/ и lib/ в каталог слоя;
