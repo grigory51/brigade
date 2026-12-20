@@ -456,6 +456,9 @@ func requireUser(ctx context.Context) (string, error) {
 
 // sessionError транслирует доменные ошибки реестра/store в connect-коды.
 func sessionError(err error) error {
+	if errors.Is(err, session.ErrContainerLimitReached) {
+		return connect.NewError(connect.CodeResourceExhausted, err)
+	}
 	if errors.Is(err, session.ErrExperienceUnavailable) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -463,6 +466,8 @@ func sessionError(err error) error {
 		return connect.NewError(connect.CodeNotFound, err)
 	}
 	if errors.Is(err, session.ErrTeardownInProgress) ||
+		errors.Is(err, session.ErrMissingResumeID) ||
+		errors.Is(err, session.ErrAgentFailed) ||
 		errors.Is(err, session.ErrExperienceNotIdleACP) ||
 		errors.Is(err, acp.ErrSessionBusy) ||
 		errors.Is(err, session.ErrReloadWhileGenerating) ||

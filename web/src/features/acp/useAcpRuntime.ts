@@ -150,6 +150,7 @@ export type A2uiState = {
 // STATE_SNAPSHOT.
 export type AcpRuntime = {
   runtime: ReturnType<typeof useAgUiRuntime>;
+  historyError: ConnectError | null;
   permission: PendingPermission | null;
   resolvePermission: (id: string, decision: string) => void;
   commands: AvailableCommand[];
@@ -189,6 +190,7 @@ type CustomEventValue = Record<string, unknown> | undefined;
 
 export function useAcpRuntime(sessionId: string): AcpRuntime {
   const { getAccessToken } = useAuth();
+  const [historyError, setHistoryError] = useState<ConnectError | null>(null);
   const [permission, setPermission] = useState<PendingPermission | null>(null);
   // resolvedPermIds — id уже отвеченных запросов: не переоткрывать диалог, если статус-полл
   // подхватит его в узком окне между ответом и удалением из PermissionStore на бэке.
@@ -418,9 +420,11 @@ export function useAcpRuntime(sessionId: string): AcpRuntime {
         let data;
         try {
           // 401 (истёкший access-токен) обрабатывает интерсептор acpClient: тихо
-          // обновляет сессию и повторяет вызов. Прочие ошибки — пустая история.
+          // обновляет сессию и повторяет вызов.
           data = await acpClient.getHistory({ threadId: sessionId });
-        } catch {
+          setHistoryError(null);
+        } catch (error) {
+          setHistoryError(ConnectError.from(error));
           return { messages: [] };
         }
         // Команды агента и конфигурационные опции приходят тем же вызовом: при открытии
@@ -520,6 +524,7 @@ export function useAcpRuntime(sessionId: string): AcpRuntime {
 
   return {
     runtime,
+    historyError,
     permission,
     resolvePermission,
     commands,

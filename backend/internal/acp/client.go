@@ -54,7 +54,8 @@ type Options struct {
 	// thread нотификациями session/update и история чата восстанавливается. Используется
 	// при восстановлении сессий после рестарта бэкенда.
 	ResumeSessionID string
-	// StrictResume запрещает создавать новый диалог, если session/load недоступен.
+	// StrictResume требует непустой ResumeSessionID. Заданный ID всегда загружается
+	// без перехода к session/new, в том числе при обычном перезапуске.
 	StrictResume bool
 	// SpawnProc порождает процесс adapter'а. nil — локальный subprocess
 	// claude-agent-acp; docker-режим передаёт сюда фабрику контейнерного процесса
@@ -294,10 +295,8 @@ func (c *Client) ResumeOptions() Options {
 	return opts
 }
 
-// handshake выполняет Initialize и заводит сессию: при заданном ResumeSessionID и
-// поддержке агентом session/load — загружает существующую (LoadSession), иначе создаёт
-// новую (NewSession). Заявляем поддержку файловых операций, чтобы агент мог запрашивать
-// чтение/запись через клиента (Read/WriteTextFile).
+// handshake создаёт диалог только при первом запуске. Подмена ID при ошибке
+// восстановления лишила бы пользователя доступа к сохранённой переписке.
 func (c *Client) handshake(ctx context.Context) error {
 	initResp, err := c.conn.Initialize(ctx, acpsdk.InitializeRequest{
 		ProtocolVersion: acpsdk.ProtocolVersionNumber,
@@ -311,39 +310,28 @@ func (c *Client) handshake(ctx context.Context) error {
 	// Сохраняем возможности агента: по ним при остановке решаем, слать ли session/close.
 	c.agentCaps = initResp.AgentCapabilities
 
-	// Resume через session/load: агент реплеит прошлый thread нотификациями
-	// session/update, которые наполняют историю для воспроизведения в Bind. Id при
-	// load известен заранее, новый не выдаётся. Ранний return — только при успехе;
-	// любая ошибка load (в т.ч. resourceNotFound на устаревший/неизвестный id) не
-	// валит восстановление: логируем и проваливаемся в NewSession ниже.
-	if c.opts.ResumeSessionID != "" && initResp.AgentCapabilities.LoadSession {
-		if loadResp, err := c.conn.LoadSession(ctx, acpsdk.LoadSessionRequest{
+	if c.opts.ResumeSessionID != "" {
+		if !initResp.AgentCapabilities.LoadSession {
+			return fmt.Errorf("acp: agent does not support loading session %s", c.opts.ResumeSessionID)
+		}
+		loadResp, err := c.conn.LoadSession(ctx, acpsdk.LoadSessionRequest{
 			SessionId:  acpsdk.SessionId(c.opts.ResumeSessionID),
 			Cwd:        c.opts.Cwd,
 			McpServers: mcpServersOrEmpty(c.opts.McpServers),
 			Meta:       sessionMeta(c.opts.PluginDirs, c.opts.SystemPrompt),
-		}); err != nil {
-			if c.opts.StrictResume {
-				return fmt.Errorf("acp: load session %s: %w", c.opts.ResumeSessionID, err)
-			}
-			log.Printf("acp: load session %s failed (%v), starting fresh session", c.opts.ResumeSessionID, err)
-		} else {
-			c.sessionID = acpsdk.SessionId(c.opts.ResumeSessionID)
-			c.configOptions = loadResp.ConfigOptions
-			// Реплей session/load не закрывает потоковые сообщения — последний текст
-			// остаётся «открытым» в stream-состоянии. Без закрытия первый Bind нового
-			// run'а переоткрыл бы старый messageId, и клиентский агрегатор принял бы его
-			// за id текущего ответа (стрим уезжает в старое сообщение — сбой порядка).
-			c.FinishStreams()
-			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("acp: load session %s: %w", c.opts.ResumeSessionID, err)
 		}
-	} else if c.opts.ResumeSessionID != "" {
-		if c.opts.StrictResume {
-			return fmt.Errorf("acp: agent does not support loading session %s", c.opts.ResumeSessionID)
-		}
-		// Запрошен resume, но агент не поддерживает session/load. Не падаем — заводим
-		// новую сессию (история не восстановится, но сессия рабочая).
-		log.Printf("acp: agent has no loadSession capability, starting fresh session for %s", c.opts.ResumeSessionID)
+		c.sessionID = acpsdk.SessionId(c.opts.ResumeSessionID)
+		// Реплей восстанавливает историю, но не закрывает последний поток и
+		// не является фоновой генерацией нового ответа.
+		c.FinishStreams()
+		c.mu.Lock()
+		c.configOptions = loadResp.ConfigOptions
+		c.lastActivityAt = time.Time{}
+		c.mu.Unlock()
+		return nil
 	}
 
 	newSess, err := c.conn.NewSession(ctx, acpsdk.NewSessionRequest{
@@ -809,6 +797,9 @@ func (c *Client) emit(evt agui.Event) {
 		// Список команд — снимок: храним только последний, как и usage (см. lastCommands).
 		cm := evt
 		c.lastCommands = &cm
+	case evt.Type == agui.EventCustom && evt.Name == agui.CustomConfigOptionsName:
+		// Снимок уже сохранён в configOptions. Уведомляем подписчика, но не
+		// добавляем событие в диалог и не начинаем фоновую генерацию.
 	default:
 		c.appendHistoryLocked(evt)
 		// Отмечаем содержательную активность агента для Status(): по ней детектируется

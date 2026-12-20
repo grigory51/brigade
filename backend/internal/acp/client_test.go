@@ -488,6 +488,47 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func TestConfigUpdateDoesNotStartBackgroundTurn(t *testing.T) {
+	c := &Client{}
+	var received []agui.Event
+	c.Bind(func(evt agui.Event) error {
+		received = append(received, evt)
+		return nil
+	}, nil)
+	for _, id := range []string{"reasoning_effort", "model", "mode"} {
+		var update acpsdk.SessionUpdate
+		raw := `{"sessionUpdate":"config_option_update","configOptions":[{
+			"type":"select","id":"` + id + `","name":"Option","currentValue":"new",
+			"options":[{"value":"new","name":"New"}]
+		}]}`
+		if err := json.Unmarshal([]byte(raw), &update); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.SessionUpdate(t.Context(), acpsdk.SessionNotification{Update: update}); err != nil {
+			t.Fatal(err)
+		}
+		if len(received) != 1 || received[0].Name != agui.CustomConfigOptionsName {
+			t.Fatalf("%s: unexpected events: %+v", id, received)
+		}
+		received = nil
+		if opts := c.ConfigOptions(); len(opts) != 1 || opts[0].Select == nil || string(opts[0].Select.Id) != id {
+			t.Fatalf("%s: config snapshot was not updated", id)
+		}
+		if busy, seq := c.Status(); busy || seq != 0 {
+			t.Fatalf("%s: config update changed status: generating=%v seq=%d", id, busy, seq)
+		}
+	}
+	if msgs, err := c.Messages(t.Context()); err != nil || len(msgs) != 0 {
+		t.Fatalf("messages=%v err=%v", msgs, err)
+	}
+	c.emit(agui.Event{Type: agui.EventTextMessageContent, MessageID: "answer", Delta: "text"})
+	before := c.lastActivityAt
+	c.emit(agui.Event{Type: agui.EventCustom, Name: agui.CustomConfigOptionsName})
+	if !c.lastActivityAt.Equal(before) {
+		t.Fatal("config update changed the background turn timer")
+	}
+}
+
 // TestRecordUserMessageAndMessages проверяет, что recordUserMessage кладёт тройку
 // user-сообщения в history, а Messages агрегирует её в одно Message с role=user.
 func TestRecordUserMessageAndMessages(t *testing.T) {

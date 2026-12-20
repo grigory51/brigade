@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { useEffect, type ReactNode } from "react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { AcpSession } from "@/features/acp/AcpPage";
 
 const { mounted, resolvePermission } = vi.hoisted(() => ({ mounted: vi.fn(), resolvePermission: vi.fn() }));
+const historyError = vi.hoisted(() => vi.fn());
 vi.mock("@/api/client", () => ({
   responseProfileClient: { list: async () => ({ profiles: [] }) },
   sessionClient: { get: async () => ({ session: { responseProfileId: "default" } }) },
@@ -23,7 +25,7 @@ vi.mock("@/features/acp/useAcpRuntime", () => ({
   useAcpRuntime: () => {
     useEffect(() => { mounted(); }, []);
     return {
-      runtime: {}, permission: { id: "permission" }, resolvePermission,
+      runtime: {}, historyError: historyError(), permission: { id: "permission" }, resolvePermission,
       commands: [], plan: [], configOptions: [], workflows: [], status: { tick: 0, seq: 0, generating: false },
     };
   },
@@ -38,6 +40,23 @@ test.each([false, true])("pane %s retains the shared session controls inside the
   const view = render(<AcpSession sessionId="s" pane={withPane ? <div>App</div> : undefined} controls={<button>Интерфейс сессии</button>} />);
   expect(view.getByRole("button", { name: "Интерфейс сессии" }).closest('[aria-label="Инструменты сессии"]')).toBeTruthy();
   expect(mounted).toHaveBeenCalledOnce();
+});
+
+test("failed agent shows recovery instructions instead of a new chat", () => {
+  historyError.mockReturnValue(new ConnectError("Перезапустите агента", Code.FailedPrecondition));
+  const view = render(<AcpSession sessionId="s" />);
+  expect(view.getByRole("alert").textContent).toContain("Перезапустите агента");
+  expect(view.queryByRole("textbox")).toBeNull();
+  expect(view.queryByRole("button", { name: "Повторить загрузку" })).toBeNull();
+  historyError.mockReset();
+});
+
+test("a network error allows retrying history without restarting the agent", () => {
+  historyError.mockReturnValue(new ConnectError("Нет сети", Code.Unavailable));
+  const view = render(<AcpSession sessionId="s" />);
+  historyError.mockReset();
+  fireEvent.click(view.getByRole("button", { name: "Повторить загрузку" }));
+  expect(view.getByRole("textbox", { name: "Чат" })).toBeTruthy();
 });
 
 test("split places native chat before app and uses only its permission composer", () => {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -46,6 +47,91 @@ func (d *recoveryDaemon) Configure(_ context.Context, req *connect.Request[v1.Da
 	}
 	d.configured = true
 	return connect.NewResponse(&v1.DaemonConfigureResponse{SessionId: req.Msg.ResumeSessionId}), nil
+}
+
+func TestMissingNativeIDCannotCreateReplacement(t *testing.T) {
+	r := newTestRegistry(t)
+	ctx := t.Context()
+	sess := store.Session{ID: "missing-id", UserID: "u1", Kind: store.SessionKindACP, Mode: store.SessionModeDocker,
+		Status: store.SessionStatusRunning, AgentType: "codex", CreatedAt: time.Now()}
+	if err := r.store.CreateSession(ctx, sess); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.RestoreAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ReloadAgent(ctx, sess.ID, sess.UserID); !errors.Is(err, ErrMissingResumeID) {
+		t.Fatalf("reload: %v", err)
+	}
+	if _, err := r.History(ctx, sess.ID, sess.UserID); !errors.Is(err, ErrMissingResumeID) {
+		t.Fatalf("history: %v", err)
+	}
+	stored, err := r.Get(ctx, sess.ID, sess.UserID)
+	if err != nil || stored.Status != store.SessionStatusFailed || stored.AgentSessionID != "" || r.liveCount() != 0 {
+		t.Fatalf("unexpected replacement: %+v error=%v", stored, err)
+	}
+}
+
+func testRetryFailedACP(t *testing.T, r *Registry, daemon *recoveryDaemon) {
+	t.Helper()
+	ctx := t.Context()
+	sess := store.Session{ID: "recover", UserID: "u1", Kind: store.SessionKindACP, Mode: store.SessionModeDocker,
+		Status: store.SessionStatusFailed, AgentType: "codex", AgentSessionID: "native",
+		Cwd: "/home/agent/workspace/recover", CreatedAt: time.Now()}
+	if err := r.store.CreateSession(ctx, sess); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ReloadAgent(ctx, sess.ID, "other"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("foreign reload: %v", err)
+	}
+	if _, _, err := r.reloadable(ctx, sess.ID, sess.UserID, false); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("implicit reload: %v", err)
+	}
+	if _, err := r.History(ctx, sess.ID, sess.UserID); err == nil || errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("failed session reported missing: %v", err)
+	}
+	for _, step := range []string{"load rejected", "status rejected", "success"} {
+		daemon.mu.Lock()
+		daemon.configureErr = nil
+		if step == "load rejected" {
+			daemon.configureErr = connect.NewError(connect.CodeInternal, errors.New(step))
+		}
+		daemon.mu.Unlock()
+		if step == "status rejected" {
+			if _, err := r.store.DB().ExecContext(ctx, `CREATE TRIGGER reject_running BEFORE UPDATE OF status ON sessions BEGIN SELECT RAISE(FAIL, 'status rejected'); END`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		err := r.ReloadAgent(ctx, sess.ID, sess.UserID)
+		if step == "status rejected" {
+			if _, err := r.store.DB().ExecContext(ctx, "DROP TRIGGER reject_running"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		stored, getErr := r.Get(ctx, sess.ID, sess.UserID)
+		if getErr != nil || stored.AgentSessionID != "native" || stored.Cwd != sess.Cwd {
+			t.Fatalf("%s: session identity changed: %+v %v", step, stored, getErr)
+		}
+		client, live := r.ACPClient(sess.ID, sess.UserID)
+		if step == "success" {
+			if err != nil || !live || client.SessionID() != "native" || stored.Status != store.SessionStatusRunning {
+				t.Fatalf("retry: live=%v status=%s error=%v", live, stored.Status, err)
+			}
+			_ = client.Close()
+		} else if err == nil || !strings.Contains(err.Error(), step) || live || stored.Status != store.SessionStatusFailed {
+			t.Fatalf("%s: live=%v status=%s error=%v", step, live, stored.Status, err)
+		}
+	}
+	daemon.mu.Lock()
+	defer daemon.mu.Unlock()
+	if len(daemon.requests) != 3 {
+		t.Fatalf("configure calls=%d", len(daemon.requests))
+	}
+	for _, req := range daemon.requests {
+		if req.ResumeSessionId != "native" || req.Cwd != sess.Cwd || req.AdapterCommand != "codex-acp" {
+			t.Fatalf("wrong resume target: %q %q %q", req.ResumeSessionId, req.Cwd, req.AdapterCommand)
+		}
+	}
 }
 
 func TestEnsureACPDaemonConfiguration(t *testing.T) {

@@ -56,7 +56,7 @@ func (s *AcpService) GetHistory(ctx context.Context, req *connect.Request[v1.Get
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, connect.NewError(connect.CodeNotFound, errSessionNotFound)
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, sessionError(err)
 	}
 	resp := &v1.GetHistoryResponse{}
 	resp.Messages = historyMessagesToProto(snapshot.Messages)

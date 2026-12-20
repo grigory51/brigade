@@ -37,7 +37,7 @@ func (a *resumeTestAgent) NewSession(context.Context, acpsdk.NewSessionRequest) 
 	return acpsdk.NewSessionResponse{SessionId: "unexpected-new-session"}, nil
 }
 
-func TestStrictResumeNeverCreatesSession(t *testing.T) {
+func TestResumeNeverCreatesSession(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		supported bool
@@ -54,7 +54,7 @@ func TestStrictResumeNeverCreatesSession(t *testing.T) {
 			defer agentPipe.Close()
 			agent := &resumeTestAgent{loadSupported: tc.supported, loadError: tc.loadError}
 			acpsdk.NewAgentSideConnection(agent, agentPipe, agentPipe)
-			client := &Client{opts: Options{Cwd: t.TempDir(), ResumeSessionID: "native", StrictResume: true}}
+			client := &Client{opts: Options{Cwd: t.TempDir(), ResumeSessionID: "native"}}
 			client.conn = acpsdk.NewClientSideConnection(client, clientPipe, clientPipe)
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()

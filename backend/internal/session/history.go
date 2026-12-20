@@ -30,6 +30,8 @@ type historySource interface {
 
 type agentHistory struct{ registry *Registry }
 
+var ErrAgentFailed = errors.New("Агент не запущен. Перезапустите его в списке сессий, чтобы восстановить диалог")
+
 // saveACPPreview использует уже работающий клиент: список и восстановление metadata
 // не должны запускать агента ради чтения истории. Ошибка чтения сохраняет прежнее preview.
 func (r *Registry) saveACPPreview(ctx context.Context, sess store.Session, client acpSession, at time.Time) {
@@ -87,6 +89,12 @@ func (r *Registry) saveACPMessagePreview(ctx context.Context, sess store.Session
 func (h agentHistory) read(ctx context.Context, sess store.Session) (HistorySnapshot, error) {
 	client, ok := h.registry.EnsureACPClient(ctx, sess.ID, sess.UserID)
 	if !ok {
+		if sess.Status == store.SessionStatusFailed {
+			if sess.AgentSessionID == "" {
+				return HistorySnapshot{}, ErrMissingResumeID
+			}
+			return HistorySnapshot{}, ErrAgentFailed
+		}
 		return HistorySnapshot{}, store.ErrNotFound
 	}
 	_, seq := client.Status()

@@ -115,6 +115,52 @@ func TestExperienceAdapterHelper(t *testing.T) {
 	os.Exit(0)
 }
 
+func TestReloadLocalRestoresFailedSessionAndReleasesWriter(t *testing.T) {
+	r := newTestRegistry(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nexec '" + strings.ReplaceAll(executable, "'", "'\\''") + "' -test.run='^TestExperienceAdapterHelper$'\n"
+	if err := os.WriteFile(filepath.Join(bin, "codex-acp"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("BRIGADE_TEST_EXPERIENCE_ADAPTER", "1")
+	sess := store.Session{ID: "recover", UserID: "u1", Kind: store.SessionKindACP, Mode: store.SessionModeLocal,
+		Status: store.SessionStatusFailed, AgentType: "codex", AgentSessionID: "native", Cwd: t.TempDir(), CreatedAt: time.Now()}
+	if err := r.store.CreateSession(ctx, sess); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if err := r.ReloadAgent(ctx, sess.ID, sess.UserID); err != nil {
+		t.Fatal(err)
+	}
+	client, ok := r.ACPClient(sess.ID, sess.UserID)
+	if !ok || client.SessionID() != "native" {
+		t.Fatal("missing restored client")
+	}
+	if _, err := client.Prompt(ctx, "Existing conversation", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ReloadAgent(ctx, sess.ID, sess.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sess.Cwd, ".fail-next-load"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ReloadAgent(ctx, sess.ID, sess.UserID); err == nil || !strings.Contains(err.Error(), "load rejected") {
+		t.Fatalf("reload error: %v", err)
+	}
+	snapshot, err := r.History(ctx, sess.ID, sess.UserID)
+	if err != nil || len(snapshot.Messages) != 1 || snapshot.Messages[0].Content != "Existing conversation" {
+		t.Fatalf("history changed: %+v err=%v", snapshot.Messages, err)
+	}
+}
+
 func TestSetExperienceLocalPreservesSessionAndRollsBack(t *testing.T) {
 	for _, scenario := range []string{"new experience", "plain chat", "load failure", "persist failure", "rollback failure", "busy", "foreign owner", "invalid experience"} {
 		t.Run(scenario, func(t *testing.T) {

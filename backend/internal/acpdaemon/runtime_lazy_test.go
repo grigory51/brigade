@@ -40,6 +40,24 @@ func lazyUIDaemon(t *testing.T) (*service, *v1.DaemonConfigureRequest) {
 	}
 }
 
+func TestFailedResumeKeepsJournalAndAllowsRetry(t *testing.T) {
+	s, request := lazyUIDaemon(t)
+	if _, err := s.d.log.Append(json.RawMessage(`{"type":"TEXT_MESSAGE_END","messageId":"old"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(request.Cwd, ".fail-next-load"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.Configure(t.Context(), connect.NewRequest(request))
+	if err == nil || !strings.Contains(err.Error(), "load rejected") || s.d.client != nil || s.d.log.LastSeq() != 1 {
+		t.Fatalf("failed resume: err=%v client=%v seq=%d", err, s.d.client, s.d.log.LastSeq())
+	}
+	resp, err := s.Configure(t.Context(), connect.NewRequest(request))
+	if err != nil || resp.Msg.SessionId != "native" {
+		t.Fatalf("retry: response=%v err=%v", resp, err)
+	}
+}
+
 func lazyUIConfig(t *testing.T, command string, args ...string) []byte {
 	t.Helper()
 	data, err := json.Marshal(acpsdk.McpServer{Stdio: &acpsdk.McpServerStdio{

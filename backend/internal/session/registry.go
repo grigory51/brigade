@@ -447,6 +447,8 @@ var ErrContainerLimitReached = errors.New("session: достигнут лими�
 // настроек. Явный ReloadAgent сам отменяет текущий turn.
 var ErrReloadWhileGenerating = errors.New("session: агент генерирует — остановите turn перед перезагрузкой")
 
+var ErrMissingResumeID = errors.New("session: не сохранён ID диалога агента, восстановление невозможно")
+
 // InstructionProfileTelegramGuest задаёт краткий фактологичный стиль для запросов из
 // Telegram Guest Mode. Профиль хранится в сессии, а не добавляется к сообщениям пользователя.
 const InstructionProfileTelegramGuest = "telegram-guest"
@@ -920,11 +922,18 @@ func (r *Registry) spawnACPDaemon(ctx context.Context, sess store.Session, token
 		r.loadAgentSSHKey(ctx, sess.UserID, rc.SetSSHKey)
 	}
 	opts, err := r.acpDaemonOptions(ctx, sess, token, resumeSessionID)
-	if err != nil {
-		return nil, "", "", err
+	var sid string
+	if err == nil {
+		sid, err = rc.Configure(ctx, opts)
 	}
-	sid, err := rc.Configure(ctx, opts)
 	if err != nil {
+		// При создании уборкой занимается Create. При восстановлении новый
+		// контейнер ещё не зарегистрирован, а его том нужен следующей попытке.
+		if resumeSessionID != "" {
+			cleanup, cancel := terminateCtx(ctx)
+			defer cancel()
+			err = errors.Join(err, rc.Close(), ds.ACP().RemoveContainer(cleanup, sess.ID))
+		}
 		return nil, "", "", fmt.Errorf("session: configure acp daemon: %w", err)
 	}
 
@@ -1795,6 +1804,9 @@ func (r *Registry) ensureACPDaemonConfigured(ctx context.Context, sess store.Ses
 	version, err := remote.DaemonVersion(probe)
 	cancel()
 	if errors.Is(err, acpremote.ErrNotConfigured) {
+		if sess.AgentSessionID == "" {
+			return sess, ErrMissingResumeID
+		}
 		opts, optionsErr := r.acpDaemonOptions(ctx, sess, r.agentToken(ctx, sess), sess.AgentSessionID)
 		if optionsErr != nil {
 			return sess, optionsErr
@@ -1911,6 +1923,9 @@ func (r *Registry) acpAlive(ctx context.Context, lv *live, sessionID string) boo
 // остановленный и поднимает свежий) + session/load; local: новый subprocess-адаптер + session/load.
 // Диалог сохраняется — агент реплеит thread по agent_session_id.
 func (r *Registry) reviveACP(ctx context.Context, sess store.Session) (*live, error) {
+	if sess.AgentSessionID == "" {
+		return nil, ErrMissingResumeID
+	}
 	var profileChanged bool
 	var err error
 	sess, profileChanged, err = r.resolveResponseProfile(ctx, sess)
@@ -1929,8 +1944,9 @@ func (r *Registry) reviveACP(ctx context.Context, sess store.Session) (*live, er
 			return nil, err
 		}
 		if err := r.store.UpdateSessionResume(ctx, sess.ID, sid, "", lv.agentVersion); err != nil {
-			_ = lv.client.Close()
-			return nil, fmt.Errorf("persist acp resume: %w", err)
+			cleanup, cancel := terminateCtx(ctx)
+			defer cancel()
+			return nil, errors.Join(fmt.Errorf("persist acp resume: %w", err), lv.terminate(cleanup))
 		}
 		return lv, nil
 	}
@@ -2057,26 +2073,34 @@ func (r *Registry) SetSessionMcpServers(ctx context.Context, sessionID, userID s
 	return r.reinit(ctx, lv, sess, false)
 }
 
-// reloadable отдаёт живую ACP-сессию пользователя, готовую к переинициализации. Явный reload
-// может отменить активный turn; изменения настроек по-прежнему отказывают во время генерации.
-func (r *Registry) reloadable(ctx context.Context, sessionID, userID string, cancelGenerating bool) (*live, store.Session, error) {
+// Только явный перезапуск может восстановить failed-сессию без live или отменить turn.
+func (r *Registry) reloadable(ctx context.Context, sessionID, userID string, explicitReload bool) (*live, store.Session, error) {
+	sess, err := r.Get(ctx, sessionID, userID)
+	if err != nil {
+		return nil, store.Session{}, err
+	}
+	if sess.Kind != store.SessionKindACP || sess.ExecutionPolicy == store.SessionExecutionOnDemand {
+		return nil, store.Session{}, store.ErrNotFound
+	}
 	r.mu.Lock()
-	lv, ok := r.live[sessionID]
+	lv := r.live[sessionID]
 	r.mu.Unlock()
-	if !ok || lv.owner != userID || lv.client == nil {
+	if lv == nil && explicitReload && sess.Status == store.SessionStatusFailed {
+		if sess.Mode == store.SessionModeDocker && r.atContainerLimit(userID, sess.Kind) {
+			return nil, store.Session{}, ErrContainerLimitReached
+		}
+		return nil, sess, nil
+	}
+	if lv == nil || lv.owner != userID || lv.client == nil {
 		return nil, store.Session{}, store.ErrNotFound
 	}
 	if gen, _ := lv.client.Status(); gen {
-		if !cancelGenerating {
+		if !explicitReload {
 			return nil, store.Session{}, ErrReloadWhileGenerating
 		}
 		if err := lv.client.Cancel(ctx); err != nil {
 			return nil, store.Session{}, fmt.Errorf("session: cancel before reload: %w", err)
 		}
-	}
-	sess, err := r.store.GetSession(ctx, sessionID)
-	if err != nil {
-		return nil, store.Session{}, err
 	}
 	return lv, sess, nil
 }
@@ -2084,13 +2108,16 @@ func (r *Registry) reloadable(ctx context.Context, sessionID, userID string, can
 // reinit переподнимает адаптер сессии с актуальными плагинами и MCP-серверами, сохраняя
 // диалог (session/load того же agent_session_id).
 func (r *Registry) reinit(ctx context.Context, lv *live, sess store.Session, refreshRuntime bool) (err error) {
+	if sess.AgentSessionID == "" {
+		return ErrMissingResumeID
+	}
 	sessionID := sess.ID
 	previous := sess
 	if refreshRuntime && sess.ExperienceID != "" {
 		target := plugin.RuntimeTarget(sess.Mode == store.SessionModeDocker)
 		installed, err := r.store.GetPlugin(ctx, sess.UserID, sess.ExperienceID, "", target)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %s: %w", ErrExperienceUnavailable, sess.ExperienceID, err)
 		}
 		if installed.Version != sess.ExperienceVersion || sess.ExperienceOwnerID == nil || *sess.ExperienceOwnerID != installed.OwnerID {
 			if err := r.store.UpdateSessionExperience(ctx, sessionID, sess.ExperienceID, installed.Version, &installed.OwnerID); err != nil {
@@ -2108,7 +2135,7 @@ func (r *Registry) reinit(ctx context.Context, lv *live, sess store.Session, ref
 	}
 	sess, profileChanged, err := r.resolveResponseProfile(ctx, sess)
 	if err != nil {
-		return err
+		return fmt.Errorf("session: профиль ответов %q: %w", previous.ResponseProfileID, err)
 	}
 	if profileChanged {
 		if err := r.store.UpdateSessionResponseProfile(ctx, sessionID, sess.ResponseProfileID, sess.ResponseProfileName, sess.ResponseInstructions); err != nil {
@@ -2124,76 +2151,67 @@ func (r *Registry) reinit(ctx context.Context, lv *live, sess store.Session, ref
 	// Обновляем файлы скиллов до реинициализации, чтобы свежая загрузка их прочитала.
 	r.installSkill(sess)
 
-	if sess.Mode == store.SessionModeDocker {
-		r.mu.Lock()
-		current := r.live[sessionID]
-		r.mu.Unlock()
-		if current != lv {
-			return store.ErrNotFound
+	if sess.Mode == store.SessionModeLocal && lv != nil {
+		local, ok := lv.client.(*acp.Client)
+		if !ok || local.SessionID() != sess.AgentSessionID {
+			return ErrExperienceNotIdleACP
 		}
-		if refreshRuntime {
-			ds, ok := r.spawner.(*spawn.DockerSpawner)
-			if !ok {
-				return fmt.Errorf("session: docker-режим без DockerSpawner")
-			}
-			// Сначала готовим свежий runtime: при ошибке pull текущий контейнер остаётся
-			// живым, и пользователь не теряет рабочую сессию.
-			if err := ds.RefreshRuntime(ctx); err != nil {
-				return fmt.Errorf("session: refresh agent runtime: %w", err)
-			}
-		}
-
-		// Пересоздаём контейнер; workspace, agent home и журнал остаются в bind-mount,
-		// а session/load восстанавливает тот же диалог.
-		_ = lv.terminate(ctx)
-		newLv, err := r.reviveACP(ctx, sess)
+		release, err := local.ReserveIdle(ctx)
 		if err != nil {
-			return fmt.Errorf("session: reload acp daemon: %w", err)
+			return err
 		}
-		r.mu.Lock()
-		if r.live[sessionID] != lv {
-			r.mu.Unlock()
-			_ = newLv.terminate(context.WithoutCancel(ctx))
-			return store.ErrNotFound
-		}
-		r.live[sessionID] = newLv
-		r.mu.Unlock()
-		return nil
+		defer release()
+		_, err = r.replaceLocalACP(ctx, lv, local, previous, sess)
+		return err
 	}
 
-	// local: переподнимаем subprocess-адаптер с resume — session/load читает свежие плагины из
-	// проектного settings.json (--setting-sources project). Новый клиент заменяет старый.
-	token := r.agentToken(ctx, sess)
-	opts, err := r.acpLocalOptions(ctx, sess, token)
-	if err != nil {
-		return err
-	}
-	opts.ResumeSessionID = sess.AgentSessionID
-	client, err := acp.New(ctx, opts)
-	if err != nil {
-		return fmt.Errorf("session: reload acp: %w", err)
-	}
-	r.setACPHooks(sess, client)
-	pluginRuntime, err := r.prepareLocalExperience(ctx, sess)
-	if err != nil {
-		_ = client.Close()
-		return err
-	}
 	r.mu.Lock()
-	// Проверяем, что live не сменился (Stop/Delete в гонке) перед подменой.
-	if cur, ok := r.live[sessionID]; !ok || cur != lv {
-		r.mu.Unlock()
-		_ = client.Close()
+	current := r.live[sessionID]
+	r.mu.Unlock()
+	if current != lv {
 		return store.ErrNotFound
 	}
-	old := lv.client
-	oldPlugin := lv.plugin
-	lv.client = client
-	lv.plugin = pluginRuntime
+	if refreshRuntime && sess.Mode == store.SessionModeDocker {
+		ds, ok := r.spawner.(*spawn.DockerSpawner)
+		if !ok {
+			return fmt.Errorf("session: docker-режим без DockerSpawner")
+		}
+		// Сначала готовим свежий runtime: при ошибке pull текущий контейнер остаётся
+		// живым, и пользователь не теряет рабочую сессию.
+		if err := ds.RefreshRuntime(ctx); err != nil {
+			return fmt.Errorf("session: refresh agent runtime: %w", err)
+		}
+	}
+
+	// При повторной попытке после failed старого агента уже нет.
+	if lv != nil {
+		_ = lv.terminate(ctx)
+	}
+	newLv, err := r.reviveACP(ctx, sess)
+	if err != nil {
+		if lv != nil {
+			r.mu.Lock()
+			delete(r.live, sessionID)
+			r.mu.Unlock()
+			err = errors.Join(err, r.store.UpdateSessionStatus(context.WithoutCancel(ctx), sessionID, store.SessionStatusFailed))
+		}
+		return fmt.Errorf("session: не удалось восстановить диалог: %w", err)
+	}
+	if lv == nil {
+		if err := r.store.UpdateSessionStatus(ctx, sessionID, store.SessionStatusRunning); err != nil {
+			cleanup, cancel := terminateCtx(ctx)
+			defer cancel()
+			return errors.Join(err, newLv.terminate(cleanup))
+		}
+	}
+	r.mu.Lock()
+	if r.live[sessionID] != lv {
+		r.mu.Unlock()
+		_ = newLv.terminate(context.WithoutCancel(ctx))
+		return store.ErrNotFound
+	}
+	r.live[sessionID] = newLv
 	r.mu.Unlock()
-	_ = old.Close()
-	_ = oldPlugin.Close()
-	_ = r.store.UpdateSessionResume(ctx, sess.ID, client.SessionID(), "", "")
 	return nil
 }
 
@@ -2725,6 +2743,9 @@ func (r *Registry) restoreOne(ctx context.Context, sess store.Session) error {
 		return r.store.UpdateSessionStatus(ctx, sess.ID, store.SessionStatusStopped)
 
 	case store.SessionKindACP:
+		if sess.AgentSessionID == "" {
+			return ErrMissingResumeID
+		}
 		var profileChanged bool
 		var err error
 		sess, profileChanged, err = r.resolveResponseProfile(ctx, sess)

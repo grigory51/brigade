@@ -147,7 +147,10 @@ func (c *Client) Configure(ctx context.Context, opts ConfigureOptions) (string, 
 		}
 		return "", err
 	}
-	if opts.Reconfigure && (!resp.Msg.Reconfigured || resp.Msg.SessionId != opts.ResumeSessionID) {
+	if opts.ResumeSessionID != "" && resp.Msg.SessionId != opts.ResumeSessionID {
+		return "", connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("acpremote: daemon returned session %q instead of %q", resp.Msg.SessionId, opts.ResumeSessionID))
+	}
+	if opts.Reconfigure && !resp.Msg.Reconfigured {
 		return "", connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("acpremote: daemon must support strict reconfigure; reload the agent first"))
 	}
 	c.mu.Lock()

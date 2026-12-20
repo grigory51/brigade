@@ -23,6 +23,9 @@ func TestSetExperienceAuthenticationAndErrorCodes(t *testing.T) {
 		code connect.Code
 	}{
 		{store.ErrNotFound, connect.CodeNotFound},
+		{session.ErrMissingResumeID, connect.CodeFailedPrecondition},
+		{session.ErrAgentFailed, connect.CodeFailedPrecondition},
+		{session.ErrContainerLimitReached, connect.CodeResourceExhausted},
 		{errors.Join(session.ErrExperienceUnavailable, store.ErrNotFound), connect.CodeInvalidArgument},
 		{session.ErrExperienceNotIdleACP, connect.CodeFailedPrecondition},
 		{acp.ErrSessionBusy, connect.CodeFailedPrecondition},

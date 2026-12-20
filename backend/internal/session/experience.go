@@ -120,6 +120,12 @@ func (r *Registry) SetExperience(ctx context.Context, sessionID, userID, experie
 	if !ok {
 		return store.Session{}, ErrExperienceNotIdleACP
 	}
+	return r.replaceLocalACP(ctx, lv, local, previous, sess)
+}
+
+// replaceLocalACP выполняет замену единственного writer под блокировками сессии и turn.
+func (r *Registry) replaceLocalACP(ctx context.Context, lv *live, local *acp.Client, previous, sess store.Session) (result store.Session, err error) {
+	sessionID := sess.ID
 	opts, err := r.acpLocalOptions(ctx, sess, r.agentToken(ctx, sess))
 	if err != nil {
 		return store.Session{}, err
@@ -146,7 +152,7 @@ func (r *Registry) SetExperience(ctx context.Context, sessionID, userID, experie
 				delete(r.live, sessionID)
 				r.mu.Unlock()
 				_ = lv.plugin.Close()
-				err = errors.Join(err, acp.ErrSessionUnrecoverable, fmt.Errorf("session: experience runtime rollback: %w", restoreErr), r.store.UpdateSessionStatus(cleanup, sessionID, store.SessionStatusFailed))
+				err = errors.Join(err, acp.ErrSessionUnrecoverable, fmt.Errorf("session: local runtime rollback: %w", restoreErr), r.store.UpdateSessionStatus(cleanup, sessionID, store.SessionStatusFailed))
 				return
 			}
 			restored.PreserveHistory(local)
@@ -171,8 +177,10 @@ func (r *Registry) SetExperience(ctx context.Context, sessionID, userID, experie
 	if err := ctx.Err(); err != nil {
 		return store.Session{}, err
 	}
-	if err := r.store.UpdateSessionExperience(ctx, sessionID, sess.ExperienceID, sess.ExperienceVersion, sess.ExperienceOwnerID); err != nil {
-		return store.Session{}, err
+	if previous.ExperienceID != sess.ExperienceID {
+		if err := r.store.UpdateSessionExperience(ctx, sessionID, sess.ExperienceID, sess.ExperienceVersion, sess.ExperienceOwnerID); err != nil {
+			return store.Session{}, err
+		}
 	}
 	r.setACPHooks(sess, replacement)
 	newLive := *lv

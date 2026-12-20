@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GetHistoryResponse, GetStatusResponse } from "@/api/gen/brigade/v1/acp_pb";
 import { importAcpHistory, useAcpRuntime } from "./useAcpRuntime";
@@ -99,6 +100,17 @@ async function mount() {
   });
   return { ...view, thread };
 }
+
+test("a failed agent is distinguishable from an empty chat", async () => {
+  const error = new ConnectError("Агент не запущен", Code.FailedPrecondition);
+  rpc.getHistory.mockRejectedValueOnce(error);
+  const failed = await mount();
+  expect(failed.result.current.historyError).toBe(error);
+  failed.unmount();
+  const restored = await mount();
+  expect(restored.result.current.historyError).toBeNull();
+  expect(runs).toHaveLength(0);
+});
 
 test("Stop cancels the active turn once and the next question gets its own answer", async () => {
   const { thread } = await mount();

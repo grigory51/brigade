@@ -74,6 +74,17 @@ func TestReconfigureRequiresAcknowledgementAndSameNativeID(t *testing.T) {
 	}
 }
 
+func TestResumeRejectsReplacementSessionFromOldDaemon(t *testing.T) {
+	d := &experienceDaemon{configure: func(*v1.DaemonConfigureRequest) (*v1.DaemonConfigureResponse, error) {
+		return &v1.DaemonConfigureResponse{SessionId: "replacement"}, nil
+	}}
+	client := d.client(t)
+	_, err := client.Configure(t.Context(), ConfigureOptions{ResumeSessionID: "native"})
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || client.SessionID() != "native" {
+		t.Fatalf("resume error=%v session=%q", err, client.SessionID())
+	}
+}
+
 func TestRemoteIdleReservationFailsClosed(t *testing.T) {
 	for _, scenario := range []string{"idle", "generating", "status unavailable"} {
 		t.Run(scenario, func(t *testing.T) {

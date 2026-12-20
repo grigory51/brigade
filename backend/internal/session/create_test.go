@@ -14,13 +14,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grigory51/brigade/backend/gen/go/brigade/v1/brigadev1connect"
 	"github.com/grigory51/brigade/backend/internal/spawn"
 	"github.com/grigory51/brigade/backend/internal/store"
 )
 
 // Docker and daemon requests stay inside httptest; no host Docker socket is used.
-func TestCreateRollsBackPartialACPDaemon(t *testing.T) {
-	for _, scenario := range []string{"configure failure", "cancelled request", "options failure", "remove failure"} {
+func TestACPDaemonStartup(t *testing.T) {
+	for _, scenario := range []string{"configure failure", "cancelled request", "options failure", "remove failure", "retry failed session"} {
 		t.Run(scenario, func(t *testing.T) {
 			r := newTestRegistry(t)
 			r.mode = store.SessionModeDocker
@@ -40,7 +41,13 @@ func TestCreateRollsBackPartialACPDaemon(t *testing.T) {
 			var mu sync.Mutex
 			var sessionID string
 			created, removed, configured := false, false, false
+			recovery := &recoveryDaemon{}
+			_, handler := brigadev1connect.NewAgentDaemonServiceHandler(recovery)
 			daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if scenario == "retry failed session" {
+					handler.ServeHTTP(w, req)
+					return
+				}
 				if strings.HasSuffix(req.URL.Path, "/Configure") {
 					mu.Lock()
 					configured = true
@@ -86,7 +93,7 @@ func TestCreateRollsBackPartialACPDaemon(t *testing.T) {
 						t.Error(err)
 					}
 					sessionID = config.Labels["brigade.session.id"]
-					created = true
+					created, removed = true, false
 					response = map[string]string{"Id": "provisional-container"}
 				case path == "/containers/provisional-container/start":
 					if scenario == "options failure" {
@@ -131,6 +138,10 @@ func TestCreateRollsBackPartialACPDaemon(t *testing.T) {
 			}
 			defer spawner.Close()
 			r.spawner = spawner
+			if scenario == "retry failed session" {
+				testRetryFailedACP(t, r, recovery)
+				return
+			}
 			_, err = r.Create(ctx, "u1", store.SessionKindACP, "claude-code", "claude-token", "", "", nil, "", "", "", "", experienceID)
 			if err == nil {
 				t.Fatal("Create should fail")

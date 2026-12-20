@@ -6,7 +6,8 @@ import {
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { CheckIcon, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { ConnectError } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { Button } from "@/components/ui/button";
 import { responseProfileClient, sessionClient } from "@/api/client";
 import { PendingContextProvider } from "@/components/assistant-ui/composer-context";
 import { cn } from "@/lib/utils";
@@ -115,6 +116,7 @@ function AcpSessionInner({
 
   const {
     runtime,
+    historyError,
     permission,
     resolvePermission,
     commands,
@@ -138,7 +140,17 @@ function AcpSessionInner({
           pane && "grid grid-rows-2 lg:grid-cols-[minmax(20rem,2fr)_minmax(0,3fr)] lg:grid-rows-1",
         )}>
           <div className="flex h-full min-h-0 min-w-0 flex-col">
-            <AcpThread
+            {historyError ? (
+              <div role="alert" className="m-auto max-w-md space-y-3 p-6 text-center">
+                <p className="font-medium">Не удалось загрузить переписку</p>
+                <p className="text-sm break-words text-muted-foreground">{historyError.rawMessage}</p>
+                {historyError.code !== Code.FailedPrecondition && (
+                  <Button variant="outline" size="sm" onClick={() => { onReloadFinished(); onReload(); }}>
+                    Повторить загрузку
+                  </Button>
+                )}
+              </div>
+            ) : <AcpThread
               sessionId={sessionId}
               compact={Boolean(pane)}
               commands={commands}
@@ -155,7 +167,7 @@ function AcpSessionInner({
               responseProfileId={responseProfileId}
               responseProfileBusy={responseProfileBusy}
               onResponseProfileChange={(id) => void changeResponseProfile(id)}
-            />
+            />}
           </div>
           {pane && (
             <aside aria-label="Панель сессии" className="relative min-h-0 min-w-0 overflow-hidden border-t lg:border-t-0 lg:border-l">
@@ -163,12 +175,12 @@ function AcpSessionInner({
             </aside>
           )}
         </div>
-        <BackgroundActivity
+        {!historyError && <BackgroundActivity
           status={status}
           onReload={onReload}
           onReloadFinished={onReloadFinished}
           refreshStatus={refreshStatus}
-        />
+        />}
         <WorkflowsPanel workflows={workflows} />
       </div>
       <SelectionMenu />
