@@ -121,8 +121,16 @@ type telegramRemoteFile struct {
 	FilePath string `json:"file_path"`
 }
 
+type telegramInlineQuery struct {
+	ID     string       `json:"id"`
+	From   telegramUser `json:"from"`
+	Query  string       `json:"query"`
+	Offset string       `json:"offset"`
+}
+
 type telegramUpdate struct {
 	UpdateID                int64                            `json:"update_id"`
+	InlineQuery             *telegramInlineQuery             `json:"inline_query,omitempty"`
 	Message                 *telegramMessage                 `json:"message"`
 	BusinessConnection      *telegramBusinessConnection      `json:"business_connection"`
 	BusinessMessage         *telegramMessage                 `json:"business_message"`
@@ -326,20 +334,28 @@ func (a *botAPI) downloadFile(ctx context.Context, token, fileID string, maxByte
 	return data, path.Base(file.FilePath), nil
 }
 
-func (a *botAPI) getUpdates(ctx context.Context, token string, offset int64) ([]telegramUpdate, error) {
+func allowedUpdates(inlineEnabled bool) []string {
+	updates := []string{"message", "guest_message", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"}
+	if inlineEnabled {
+		updates = append(updates, "inline_query")
+	}
+	return updates
+}
+
+func (a *botAPI) getUpdates(ctx context.Context, token string, offset int64, inlineEnabled bool) ([]telegramUpdate, error) {
 	var updates []telegramUpdate
 	err := a.call(ctx, token, "getUpdates", map[string]any{
 		"offset": offset, "timeout": 30,
-		"allowed_updates": []string{"message", "guest_message", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"},
+		"allowed_updates": allowedUpdates(inlineEnabled),
 	}, &updates)
 	return updates, err
 }
 
-func (a *botAPI) setWebhook(ctx context.Context, token, webhookURL, secret string) error {
+func (a *botAPI) setWebhook(ctx context.Context, token, webhookURL, secret string, inlineEnabled bool) error {
 	return a.call(ctx, token, "setWebhook", map[string]any{
 		"url": webhookURL, "secret_token": secret,
 		"max_connections": 1,
-		"allowed_updates": []string{"message", "guest_message", "business_connection", "business_message", "edited_business_message", "deleted_business_messages"},
+		"allowed_updates": allowedUpdates(inlineEnabled),
 	}, nil)
 }
 
@@ -401,6 +417,23 @@ func (a *botAPI) setReaction(ctx context.Context, token string, chatID, messageI
 	}
 	return a.call(ctx, token, "setMessageReaction", map[string]any{
 		"chat_id": chatID, "message_id": messageID, "reaction": reaction,
+	}, nil)
+}
+
+func (a *botAPI) answerInlineQuery(ctx context.Context, token, queryID, text string) error {
+	results := []map[string]any{}
+	if text != "" {
+		results = append(results, map[string]any{
+			"type": "article", "id": "brigade", "title": "Отправить ответ Brigade",
+			"description": text,
+			"input_message_content": map[string]any{
+				"message_text":         text,
+				"link_preview_options": map[string]bool{"is_disabled": true},
+			},
+		})
+	}
+	return a.call(ctx, token, "answerInlineQuery", map[string]any{
+		"inline_query_id": queryID, "results": results, "is_personal": true, "cache_time": 0,
 	}, nil)
 }
 

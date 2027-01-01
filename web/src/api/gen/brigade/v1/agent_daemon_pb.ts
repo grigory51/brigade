@@ -318,6 +318,191 @@ export class DaemonWriteFileRequest extends Message<DaemonWriteFileRequest> {
 }
 
 /**
+ * @generated from message brigade.v1.DaemonOneShotRequest
+ */
+export class DaemonOneShotRequest extends Message<DaemonOneShotRequest> {
+  /**
+   * @generated from field: string adapter_command = 1;
+   */
+  adapterCommand = "";
+
+  /**
+   * @generated from field: string system_prompt = 2;
+   */
+  systemPrompt = "";
+
+  /**
+   * @generated from field: string model_id = 3;
+   */
+  modelId = "";
+
+  /**
+   * @generated from field: string prompt = 4;
+   */
+  prompt = "";
+
+  /**
+   * @generated from field: bool models_only = 5;
+   */
+  modelsOnly = false;
+
+  /**
+   * @generated from field: string oauth_token = 6;
+   */
+  oauthToken = "";
+
+  /**
+   * @generated from field: string codex_api_key = 7;
+   */
+  codexApiKey = "";
+
+  /**
+   * @generated from field: bytes codex_auth_json = 8;
+   */
+  codexAuthJson = new Uint8Array(0);
+
+  /**
+   * @generated from field: string run_id = 9;
+   */
+  runId = "";
+
+  constructor(data?: PartialMessage<DaemonOneShotRequest>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "brigade.v1.DaemonOneShotRequest";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "adapter_command", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 2, name: "system_prompt", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 3, name: "model_id", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 4, name: "prompt", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 5, name: "models_only", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
+    { no: 6, name: "oauth_token", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 7, name: "codex_api_key", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 8, name: "codex_auth_json", kind: "scalar", T: 12 /* ScalarType.BYTES */ },
+    { no: 9, name: "run_id", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): DaemonOneShotRequest {
+    return new DaemonOneShotRequest().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): DaemonOneShotRequest {
+    return new DaemonOneShotRequest().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): DaemonOneShotRequest {
+    return new DaemonOneShotRequest().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: DaemonOneShotRequest | PlainMessage<DaemonOneShotRequest> | undefined, b: DaemonOneShotRequest | PlainMessage<DaemonOneShotRequest> | undefined): boolean {
+    return proto3.util.equals(DaemonOneShotRequest, a, b);
+  }
+}
+
+/**
+ * @generated from message brigade.v1.DaemonCancelOneShotRequest
+ */
+export class DaemonCancelOneShotRequest extends Message<DaemonCancelOneShotRequest> {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId = "";
+
+  constructor(data?: PartialMessage<DaemonCancelOneShotRequest>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "brigade.v1.DaemonCancelOneShotRequest";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "run_id", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): DaemonCancelOneShotRequest {
+    return new DaemonCancelOneShotRequest().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): DaemonCancelOneShotRequest {
+    return new DaemonCancelOneShotRequest().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): DaemonCancelOneShotRequest {
+    return new DaemonCancelOneShotRequest().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: DaemonCancelOneShotRequest | PlainMessage<DaemonCancelOneShotRequest> | undefined, b: DaemonCancelOneShotRequest | PlainMessage<DaemonCancelOneShotRequest> | undefined): boolean {
+    return proto3.util.equals(DaemonCancelOneShotRequest, a, b);
+  }
+}
+
+/**
+ * @generated from message brigade.v1.DaemonOneShotResponse
+ */
+export class DaemonOneShotResponse extends Message<DaemonOneShotResponse> {
+  /**
+   * @generated from field: string text = 1;
+   */
+  text = "";
+
+  /**
+   * @generated from field: bytes config_options_json = 2;
+   */
+  configOptionsJson = new Uint8Array(0);
+
+  /**
+   * @generated from field: bytes rotated_codex_auth_json = 3;
+   */
+  rotatedCodexAuthJson = new Uint8Array(0);
+
+  /**
+   * При ротации credential возвращается и при неуспешном завершении процесса.
+   *
+   * @generated from field: string failure = 4;
+   */
+  failure = "";
+
+  /**
+   * @generated from field: bool discard_runtime = 5;
+   */
+  discardRuntime = false;
+
+  constructor(data?: PartialMessage<DaemonOneShotResponse>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "brigade.v1.DaemonOneShotResponse";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "text", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 2, name: "config_options_json", kind: "scalar", T: 12 /* ScalarType.BYTES */ },
+    { no: 3, name: "rotated_codex_auth_json", kind: "scalar", T: 12 /* ScalarType.BYTES */ },
+    { no: 4, name: "failure", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 5, name: "discard_runtime", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): DaemonOneShotResponse {
+    return new DaemonOneShotResponse().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): DaemonOneShotResponse {
+    return new DaemonOneShotResponse().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): DaemonOneShotResponse {
+    return new DaemonOneShotResponse().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: DaemonOneShotResponse | PlainMessage<DaemonOneShotResponse> | undefined, b: DaemonOneShotResponse | PlainMessage<DaemonOneShotResponse> | undefined): boolean {
+    return proto3.util.equals(DaemonOneShotResponse, a, b);
+  }
+}
+
+/**
  * @generated from message brigade.v1.DaemonConfigureRequest
  */
 export class DaemonConfigureRequest extends Message<DaemonConfigureRequest> {

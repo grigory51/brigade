@@ -3,10 +3,10 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { BrowserDebugResponse, BrowserRequest, BrowserResponse } from "./browser_pb.js";
+import { DaemonCancelOneShotRequest, DaemonConfigureRequest, DaemonConfigureResponse, DaemonEvent, DaemonOneShotRequest, DaemonOneShotResponse, DaemonOpenTerminalRequest, DaemonPayloadResponse, DaemonPluginMCPRequest, DaemonPromptRequest, DaemonPromptResponse, DaemonResolvePermissionRequest, DaemonSetConfigOptionRequest, DaemonSetSSHKeyRequest, DaemonStatusResponse, DaemonStreamEventsRequest, DaemonSummarizeRequest, DaemonSummarizeResponse, DaemonTerminalInputRequest, DaemonTerminalOutput, DaemonTerminalResizeRequest, DaemonWriteFileRequest } from "./agent_daemon_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 import { Empty } from "./auth_pb.js";
-import { DaemonConfigureRequest, DaemonConfigureResponse, DaemonEvent, DaemonOpenTerminalRequest, DaemonPayloadResponse, DaemonPluginMCPRequest, DaemonPromptRequest, DaemonPromptResponse, DaemonResolvePermissionRequest, DaemonSetConfigOptionRequest, DaemonSetSSHKeyRequest, DaemonStatusResponse, DaemonStreamEventsRequest, DaemonSummarizeRequest, DaemonSummarizeResponse, DaemonTerminalInputRequest, DaemonTerminalOutput, DaemonTerminalResizeRequest, DaemonWriteFileRequest } from "./agent_daemon_pb.js";
+import { BrowserDebugResponse, BrowserRequest, BrowserResponse } from "./browser_pb.js";
 
 /**
  * AgentDaemonService — ВНУТРЕННИЙ контракт brigade ↔ демон `brigade acp-agent`.
@@ -32,6 +32,28 @@ import { DaemonConfigureRequest, DaemonConfigureResponse, DaemonEvent, DaemonOpe
 export const AgentDaemonService = {
   typeName: "brigade.v1.AgentDaemonService",
   methods: {
+    /**
+     * Независимый ACP-процесс на время RPC, без durable-журнала и session/load.
+     *
+     * @generated from rpc brigade.v1.AgentDaemonService.RunOneShot
+     */
+    runOneShot: {
+      name: "RunOneShot",
+      I: DaemonOneShotRequest,
+      O: DaemonOneShotResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * Отмена процесса без разрыва RPC: результат может содержать ротированный credential.
+     *
+     * @generated from rpc brigade.v1.AgentDaemonService.CancelOneShot
+     */
+    cancelOneShot: {
+      name: "CancelOneShot",
+      I: DaemonCancelOneShotRequest,
+      O: Empty,
+      kind: MethodKind.Unary,
+    },
     /**
      * @generated from rpc brigade.v1.AgentDaemonService.BrowserInteract
      */

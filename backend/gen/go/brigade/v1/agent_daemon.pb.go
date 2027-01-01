@@ -383,6 +383,235 @@ func (x *DaemonWriteFileRequest) GetContent() []byte {
 	return nil
 }
 
+type DaemonOneShotRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	AdapterCommand string                 `protobuf:"bytes,1,opt,name=adapter_command,json=adapterCommand,proto3" json:"adapter_command,omitempty"`
+	SystemPrompt   string                 `protobuf:"bytes,2,opt,name=system_prompt,json=systemPrompt,proto3" json:"system_prompt,omitempty"`
+	ModelId        string                 `protobuf:"bytes,3,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
+	Prompt         string                 `protobuf:"bytes,4,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	ModelsOnly     bool                   `protobuf:"varint,5,opt,name=models_only,json=modelsOnly,proto3" json:"models_only,omitempty"`
+	OauthToken     string                 `protobuf:"bytes,6,opt,name=oauth_token,json=oauthToken,proto3" json:"oauth_token,omitempty"`
+	CodexApiKey    string                 `protobuf:"bytes,7,opt,name=codex_api_key,json=codexApiKey,proto3" json:"codex_api_key,omitempty"`
+	CodexAuthJson  []byte                 `protobuf:"bytes,8,opt,name=codex_auth_json,json=codexAuthJson,proto3" json:"codex_auth_json,omitempty"`
+	RunId          string                 `protobuf:"bytes,9,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DaemonOneShotRequest) Reset() {
+	*x = DaemonOneShotRequest{}
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DaemonOneShotRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DaemonOneShotRequest) ProtoMessage() {}
+
+func (x *DaemonOneShotRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DaemonOneShotRequest.ProtoReflect.Descriptor instead.
+func (*DaemonOneShotRequest) Descriptor() ([]byte, []int) {
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DaemonOneShotRequest) GetAdapterCommand() string {
+	if x != nil {
+		return x.AdapterCommand
+	}
+	return ""
+}
+
+func (x *DaemonOneShotRequest) GetSystemPrompt() string {
+	if x != nil {
+		return x.SystemPrompt
+	}
+	return ""
+}
+
+func (x *DaemonOneShotRequest) GetModelId() string {
+	if x != nil {
+		return x.ModelId
+	}
+	return ""
+}
+
+func (x *DaemonOneShotRequest) GetPrompt() string {
+	if x != nil {
+		return x.Prompt
+	}
+	return ""
+}
+
+func (x *DaemonOneShotRequest) GetModelsOnly() bool {
+	if x != nil {
+		return x.ModelsOnly
+	}
+	return false
+}
+
+func (x *DaemonOneShotRequest) GetOauthToken() string {
+	if x != nil {
+		return x.OauthToken
+	}
+	return ""
+}
+
+func (x *DaemonOneShotRequest) GetCodexApiKey() string {
+	if x != nil {
+		return x.CodexApiKey
+	}
+	return ""
+}
+
+func (x *DaemonOneShotRequest) GetCodexAuthJson() []byte {
+	if x != nil {
+		return x.CodexAuthJson
+	}
+	return nil
+}
+
+func (x *DaemonOneShotRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+type DaemonCancelOneShotRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DaemonCancelOneShotRequest) Reset() {
+	*x = DaemonCancelOneShotRequest{}
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DaemonCancelOneShotRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DaemonCancelOneShotRequest) ProtoMessage() {}
+
+func (x *DaemonCancelOneShotRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DaemonCancelOneShotRequest.ProtoReflect.Descriptor instead.
+func (*DaemonCancelOneShotRequest) Descriptor() ([]byte, []int) {
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *DaemonCancelOneShotRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+type DaemonOneShotResponse struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Text                 string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	ConfigOptionsJson    []byte                 `protobuf:"bytes,2,opt,name=config_options_json,json=configOptionsJson,proto3" json:"config_options_json,omitempty"`
+	RotatedCodexAuthJson []byte                 `protobuf:"bytes,3,opt,name=rotated_codex_auth_json,json=rotatedCodexAuthJson,proto3" json:"rotated_codex_auth_json,omitempty"`
+	// При ротации credential возвращается и при неуспешном завершении процесса.
+	Failure        string `protobuf:"bytes,4,opt,name=failure,proto3" json:"failure,omitempty"`
+	DiscardRuntime bool   `protobuf:"varint,5,opt,name=discard_runtime,json=discardRuntime,proto3" json:"discard_runtime,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DaemonOneShotResponse) Reset() {
+	*x = DaemonOneShotResponse{}
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DaemonOneShotResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DaemonOneShotResponse) ProtoMessage() {}
+
+func (x *DaemonOneShotResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DaemonOneShotResponse.ProtoReflect.Descriptor instead.
+func (*DaemonOneShotResponse) Descriptor() ([]byte, []int) {
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *DaemonOneShotResponse) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *DaemonOneShotResponse) GetConfigOptionsJson() []byte {
+	if x != nil {
+		return x.ConfigOptionsJson
+	}
+	return nil
+}
+
+func (x *DaemonOneShotResponse) GetRotatedCodexAuthJson() []byte {
+	if x != nil {
+		return x.RotatedCodexAuthJson
+	}
+	return nil
+}
+
+func (x *DaemonOneShotResponse) GetFailure() string {
+	if x != nil {
+		return x.Failure
+	}
+	return ""
+}
+
+func (x *DaemonOneShotResponse) GetDiscardRuntime() bool {
+	if x != nil {
+		return x.DiscardRuntime
+	}
+	return false
+}
+
 type DaemonConfigureRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// oauth_token → CLAUDE_CODE_OAUTH_TOKEN в env адаптера (не контейнера).
@@ -415,7 +644,7 @@ type DaemonConfigureRequest struct {
 
 func (x *DaemonConfigureRequest) Reset() {
 	*x = DaemonConfigureRequest{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[6]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -427,7 +656,7 @@ func (x *DaemonConfigureRequest) String() string {
 func (*DaemonConfigureRequest) ProtoMessage() {}
 
 func (x *DaemonConfigureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[6]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -440,7 +669,7 @@ func (x *DaemonConfigureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonConfigureRequest.ProtoReflect.Descriptor instead.
 func (*DaemonConfigureRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{6}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DaemonConfigureRequest) GetOauthToken() string {
@@ -537,7 +766,7 @@ type DaemonPluginMCPRequest struct {
 
 func (x *DaemonPluginMCPRequest) Reset() {
 	*x = DaemonPluginMCPRequest{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[7]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -549,7 +778,7 @@ func (x *DaemonPluginMCPRequest) String() string {
 func (*DaemonPluginMCPRequest) ProtoMessage() {}
 
 func (x *DaemonPluginMCPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[7]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -562,7 +791,7 @@ func (x *DaemonPluginMCPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonPluginMCPRequest.ProtoReflect.Descriptor instead.
 func (*DaemonPluginMCPRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{7}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DaemonPluginMCPRequest) GetMethod() string {
@@ -592,7 +821,7 @@ type DaemonConfigureResponse struct {
 
 func (x *DaemonConfigureResponse) Reset() {
 	*x = DaemonConfigureResponse{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[8]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -604,7 +833,7 @@ func (x *DaemonConfigureResponse) String() string {
 func (*DaemonConfigureResponse) ProtoMessage() {}
 
 func (x *DaemonConfigureResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[8]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -617,7 +846,7 @@ func (x *DaemonConfigureResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonConfigureResponse.ProtoReflect.Descriptor instead.
 func (*DaemonConfigureResponse) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{8}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DaemonConfigureResponse) GetSessionId() string {
@@ -653,7 +882,7 @@ type DaemonStreamEventsRequest struct {
 
 func (x *DaemonStreamEventsRequest) Reset() {
 	*x = DaemonStreamEventsRequest{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[9]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -665,7 +894,7 @@ func (x *DaemonStreamEventsRequest) String() string {
 func (*DaemonStreamEventsRequest) ProtoMessage() {}
 
 func (x *DaemonStreamEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[9]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -678,7 +907,7 @@ func (x *DaemonStreamEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonStreamEventsRequest.ProtoReflect.Descriptor instead.
 func (*DaemonStreamEventsRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{9}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DaemonStreamEventsRequest) GetFromSeq() int64 {
@@ -706,7 +935,7 @@ type DaemonEvent struct {
 
 func (x *DaemonEvent) Reset() {
 	*x = DaemonEvent{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[10]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -718,7 +947,7 @@ func (x *DaemonEvent) String() string {
 func (*DaemonEvent) ProtoMessage() {}
 
 func (x *DaemonEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[10]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -731,7 +960,7 @@ func (x *DaemonEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonEvent.ProtoReflect.Descriptor instead.
 func (*DaemonEvent) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{10}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DaemonEvent) GetSeq() int64 {
@@ -759,7 +988,7 @@ type DaemonPromptRequest struct {
 
 func (x *DaemonPromptRequest) Reset() {
 	*x = DaemonPromptRequest{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[11]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -771,7 +1000,7 @@ func (x *DaemonPromptRequest) String() string {
 func (*DaemonPromptRequest) ProtoMessage() {}
 
 func (x *DaemonPromptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[11]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -784,7 +1013,7 @@ func (x *DaemonPromptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonPromptRequest.ProtoReflect.Descriptor instead.
 func (*DaemonPromptRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{11}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DaemonPromptRequest) GetText() string {
@@ -811,7 +1040,7 @@ type DaemonPromptResponse struct {
 
 func (x *DaemonPromptResponse) Reset() {
 	*x = DaemonPromptResponse{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[12]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -823,7 +1052,7 @@ func (x *DaemonPromptResponse) String() string {
 func (*DaemonPromptResponse) ProtoMessage() {}
 
 func (x *DaemonPromptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[12]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -836,7 +1065,7 @@ func (x *DaemonPromptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonPromptResponse.ProtoReflect.Descriptor instead.
 func (*DaemonPromptResponse) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{12}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DaemonPromptResponse) GetStopReason() string {
@@ -876,7 +1105,7 @@ type DaemonStatusResponse struct {
 
 func (x *DaemonStatusResponse) Reset() {
 	*x = DaemonStatusResponse{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[13]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -888,7 +1117,7 @@ func (x *DaemonStatusResponse) String() string {
 func (*DaemonStatusResponse) ProtoMessage() {}
 
 func (x *DaemonStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[13]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -901,7 +1130,7 @@ func (x *DaemonStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonStatusResponse.ProtoReflect.Descriptor instead.
 func (*DaemonStatusResponse) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{13}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DaemonStatusResponse) GetGenerating() bool {
@@ -991,7 +1220,7 @@ type DaemonPayloadResponse struct {
 
 func (x *DaemonPayloadResponse) Reset() {
 	*x = DaemonPayloadResponse{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[14]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1003,7 +1232,7 @@ func (x *DaemonPayloadResponse) String() string {
 func (*DaemonPayloadResponse) ProtoMessage() {}
 
 func (x *DaemonPayloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[14]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1016,7 +1245,7 @@ func (x *DaemonPayloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonPayloadResponse.ProtoReflect.Descriptor instead.
 func (*DaemonPayloadResponse) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{14}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DaemonPayloadResponse) GetJson() []byte {
@@ -1036,7 +1265,7 @@ type DaemonSetConfigOptionRequest struct {
 
 func (x *DaemonSetConfigOptionRequest) Reset() {
 	*x = DaemonSetConfigOptionRequest{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[15]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1048,7 +1277,7 @@ func (x *DaemonSetConfigOptionRequest) String() string {
 func (*DaemonSetConfigOptionRequest) ProtoMessage() {}
 
 func (x *DaemonSetConfigOptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[15]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1061,7 +1290,7 @@ func (x *DaemonSetConfigOptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonSetConfigOptionRequest.ProtoReflect.Descriptor instead.
 func (*DaemonSetConfigOptionRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{15}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DaemonSetConfigOptionRequest) GetConfigId() string {
@@ -1088,7 +1317,7 @@ type DaemonResolvePermissionRequest struct {
 
 func (x *DaemonResolvePermissionRequest) Reset() {
 	*x = DaemonResolvePermissionRequest{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[16]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1100,7 +1329,7 @@ func (x *DaemonResolvePermissionRequest) String() string {
 func (*DaemonResolvePermissionRequest) ProtoMessage() {}
 
 func (x *DaemonResolvePermissionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[16]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1113,7 +1342,7 @@ func (x *DaemonResolvePermissionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonResolvePermissionRequest.ProtoReflect.Descriptor instead.
 func (*DaemonResolvePermissionRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{16}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *DaemonResolvePermissionRequest) GetId() string {
@@ -1139,7 +1368,7 @@ type DaemonSummarizeRequest struct {
 
 func (x *DaemonSummarizeRequest) Reset() {
 	*x = DaemonSummarizeRequest{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[17]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1151,7 +1380,7 @@ func (x *DaemonSummarizeRequest) String() string {
 func (*DaemonSummarizeRequest) ProtoMessage() {}
 
 func (x *DaemonSummarizeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[17]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1164,7 +1393,7 @@ func (x *DaemonSummarizeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonSummarizeRequest.ProtoReflect.Descriptor instead.
 func (*DaemonSummarizeRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{17}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DaemonSummarizeRequest) GetPrompt() string {
@@ -1183,7 +1412,7 @@ type DaemonSummarizeResponse struct {
 
 func (x *DaemonSummarizeResponse) Reset() {
 	*x = DaemonSummarizeResponse{}
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[18]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1195,7 +1424,7 @@ func (x *DaemonSummarizeResponse) String() string {
 func (*DaemonSummarizeResponse) ProtoMessage() {}
 
 func (x *DaemonSummarizeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[18]
+	mi := &file_brigade_v1_agent_daemon_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1208,7 +1437,7 @@ func (x *DaemonSummarizeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonSummarizeResponse.ProtoReflect.Descriptor instead.
 func (*DaemonSummarizeResponse) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{18}
+	return file_brigade_v1_agent_daemon_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DaemonSummarizeResponse) GetText() string {
@@ -1248,7 +1477,27 @@ const file_brigade_v1_agent_daemon_proto_rawDesc = "" +
 	"\x04rows\x18\x03 \x01(\rR\x04rows\"F\n" +
 	"\x16DaemonWriteFileRequest\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x18\n" +
-	"\acontent\x18\x02 \x01(\fR\acontent\"\xf7\x03\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent\"\xbc\x02\n" +
+	"\x14DaemonOneShotRequest\x12'\n" +
+	"\x0fadapter_command\x18\x01 \x01(\tR\x0eadapterCommand\x12#\n" +
+	"\rsystem_prompt\x18\x02 \x01(\tR\fsystemPrompt\x12\x19\n" +
+	"\bmodel_id\x18\x03 \x01(\tR\amodelId\x12\x16\n" +
+	"\x06prompt\x18\x04 \x01(\tR\x06prompt\x12\x1f\n" +
+	"\vmodels_only\x18\x05 \x01(\bR\n" +
+	"modelsOnly\x12\x1f\n" +
+	"\voauth_token\x18\x06 \x01(\tR\n" +
+	"oauthToken\x12\"\n" +
+	"\rcodex_api_key\x18\a \x01(\tR\vcodexApiKey\x12&\n" +
+	"\x0fcodex_auth_json\x18\b \x01(\fR\rcodexAuthJson\x12\x15\n" +
+	"\x06run_id\x18\t \x01(\tR\x05runId\"3\n" +
+	"\x1aDaemonCancelOneShotRequest\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\"\xd5\x01\n" +
+	"\x15DaemonOneShotResponse\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12.\n" +
+	"\x13config_options_json\x18\x02 \x01(\fR\x11configOptionsJson\x125\n" +
+	"\x17rotated_codex_auth_json\x18\x03 \x01(\fR\x14rotatedCodexAuthJson\x12\x18\n" +
+	"\afailure\x18\x04 \x01(\tR\afailure\x12'\n" +
+	"\x0fdiscard_runtime\x18\x05 \x01(\bR\x0ediscardRuntime\"\xf7\x03\n" +
 	"\x16DaemonConfigureRequest\x12\x1f\n" +
 	"\voauth_token\x18\x01 \x01(\tR\n" +
 	"oauthToken\x12\x1b\n" +
@@ -1314,8 +1563,11 @@ const file_brigade_v1_agent_daemon_proto_rawDesc = "" +
 	"\x16DaemonSummarizeRequest\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\"-\n" +
 	"\x17DaemonSummarizeResponse\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text2\x9a\f\n" +
-	"\x12AgentDaemonService\x12L\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text2\xbd\r\n" +
+	"\x12AgentDaemonService\x12S\n" +
+	"\n" +
+	"RunOneShot\x12 .brigade.v1.DaemonOneShotRequest\x1a!.brigade.v1.DaemonOneShotResponse\"\x00\x12L\n" +
+	"\rCancelOneShot\x12&.brigade.v1.DaemonCancelOneShotRequest\x1a\x11.brigade.v1.Empty\"\x00\x12L\n" +
 	"\x0fBrowserInteract\x12\x1a.brigade.v1.BrowserRequest\x1a\x1b.brigade.v1.BrowserResponse\"\x00\x12H\n" +
 	"\x0fGetBrowserDebug\x12\x11.brigade.v1.Empty\x1a .brigade.v1.BrowserDebugResponse\"\x00\x12V\n" +
 	"\tConfigure\x12\".brigade.v1.DaemonConfigureRequest\x1a#.brigade.v1.DaemonConfigureResponse\"\x00\x12R\n" +
@@ -1352,7 +1604,7 @@ func file_brigade_v1_agent_daemon_proto_rawDescGZIP() []byte {
 	return file_brigade_v1_agent_daemon_proto_rawDescData
 }
 
-var file_brigade_v1_agent_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_brigade_v1_agent_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_brigade_v1_agent_daemon_proto_goTypes = []any{
 	(*DaemonSetSSHKeyRequest)(nil),         // 0: brigade.v1.DaemonSetSSHKeyRequest
 	(*DaemonOpenTerminalRequest)(nil),      // 1: brigade.v1.DaemonOpenTerminalRequest
@@ -1360,67 +1612,74 @@ var file_brigade_v1_agent_daemon_proto_goTypes = []any{
 	(*DaemonTerminalInputRequest)(nil),     // 3: brigade.v1.DaemonTerminalInputRequest
 	(*DaemonTerminalResizeRequest)(nil),    // 4: brigade.v1.DaemonTerminalResizeRequest
 	(*DaemonWriteFileRequest)(nil),         // 5: brigade.v1.DaemonWriteFileRequest
-	(*DaemonConfigureRequest)(nil),         // 6: brigade.v1.DaemonConfigureRequest
-	(*DaemonPluginMCPRequest)(nil),         // 7: brigade.v1.DaemonPluginMCPRequest
-	(*DaemonConfigureResponse)(nil),        // 8: brigade.v1.DaemonConfigureResponse
-	(*DaemonStreamEventsRequest)(nil),      // 9: brigade.v1.DaemonStreamEventsRequest
-	(*DaemonEvent)(nil),                    // 10: brigade.v1.DaemonEvent
-	(*DaemonPromptRequest)(nil),            // 11: brigade.v1.DaemonPromptRequest
-	(*DaemonPromptResponse)(nil),           // 12: brigade.v1.DaemonPromptResponse
-	(*DaemonStatusResponse)(nil),           // 13: brigade.v1.DaemonStatusResponse
-	(*DaemonPayloadResponse)(nil),          // 14: brigade.v1.DaemonPayloadResponse
-	(*DaemonSetConfigOptionRequest)(nil),   // 15: brigade.v1.DaemonSetConfigOptionRequest
-	(*DaemonResolvePermissionRequest)(nil), // 16: brigade.v1.DaemonResolvePermissionRequest
-	(*DaemonSummarizeRequest)(nil),         // 17: brigade.v1.DaemonSummarizeRequest
-	(*DaemonSummarizeResponse)(nil),        // 18: brigade.v1.DaemonSummarizeResponse
-	(*BrowserRequest)(nil),                 // 19: brigade.v1.BrowserRequest
-	(*Empty)(nil),                          // 20: brigade.v1.Empty
-	(*BrowserResponse)(nil),                // 21: brigade.v1.BrowserResponse
-	(*BrowserDebugResponse)(nil),           // 22: brigade.v1.BrowserDebugResponse
+	(*DaemonOneShotRequest)(nil),           // 6: brigade.v1.DaemonOneShotRequest
+	(*DaemonCancelOneShotRequest)(nil),     // 7: brigade.v1.DaemonCancelOneShotRequest
+	(*DaemonOneShotResponse)(nil),          // 8: brigade.v1.DaemonOneShotResponse
+	(*DaemonConfigureRequest)(nil),         // 9: brigade.v1.DaemonConfigureRequest
+	(*DaemonPluginMCPRequest)(nil),         // 10: brigade.v1.DaemonPluginMCPRequest
+	(*DaemonConfigureResponse)(nil),        // 11: brigade.v1.DaemonConfigureResponse
+	(*DaemonStreamEventsRequest)(nil),      // 12: brigade.v1.DaemonStreamEventsRequest
+	(*DaemonEvent)(nil),                    // 13: brigade.v1.DaemonEvent
+	(*DaemonPromptRequest)(nil),            // 14: brigade.v1.DaemonPromptRequest
+	(*DaemonPromptResponse)(nil),           // 15: brigade.v1.DaemonPromptResponse
+	(*DaemonStatusResponse)(nil),           // 16: brigade.v1.DaemonStatusResponse
+	(*DaemonPayloadResponse)(nil),          // 17: brigade.v1.DaemonPayloadResponse
+	(*DaemonSetConfigOptionRequest)(nil),   // 18: brigade.v1.DaemonSetConfigOptionRequest
+	(*DaemonResolvePermissionRequest)(nil), // 19: brigade.v1.DaemonResolvePermissionRequest
+	(*DaemonSummarizeRequest)(nil),         // 20: brigade.v1.DaemonSummarizeRequest
+	(*DaemonSummarizeResponse)(nil),        // 21: brigade.v1.DaemonSummarizeResponse
+	(*BrowserRequest)(nil),                 // 22: brigade.v1.BrowserRequest
+	(*Empty)(nil),                          // 23: brigade.v1.Empty
+	(*BrowserResponse)(nil),                // 24: brigade.v1.BrowserResponse
+	(*BrowserDebugResponse)(nil),           // 25: brigade.v1.BrowserDebugResponse
 }
 var file_brigade_v1_agent_daemon_proto_depIdxs = []int32{
-	19, // 0: brigade.v1.AgentDaemonService.BrowserInteract:input_type -> brigade.v1.BrowserRequest
-	20, // 1: brigade.v1.AgentDaemonService.GetBrowserDebug:input_type -> brigade.v1.Empty
-	6,  // 2: brigade.v1.AgentDaemonService.Configure:input_type -> brigade.v1.DaemonConfigureRequest
-	9,  // 3: brigade.v1.AgentDaemonService.StreamEvents:input_type -> brigade.v1.DaemonStreamEventsRequest
-	11, // 4: brigade.v1.AgentDaemonService.Prompt:input_type -> brigade.v1.DaemonPromptRequest
-	20, // 5: brigade.v1.AgentDaemonService.Cancel:input_type -> brigade.v1.Empty
-	20, // 6: brigade.v1.AgentDaemonService.FinishStreams:input_type -> brigade.v1.Empty
-	20, // 7: brigade.v1.AgentDaemonService.Status:input_type -> brigade.v1.Empty
-	20, // 8: brigade.v1.AgentDaemonService.GetMessages:input_type -> brigade.v1.Empty
-	20, // 9: brigade.v1.AgentDaemonService.GetCommands:input_type -> brigade.v1.Empty
-	20, // 10: brigade.v1.AgentDaemonService.GetConfigOptions:input_type -> brigade.v1.Empty
-	15, // 11: brigade.v1.AgentDaemonService.SetConfigOption:input_type -> brigade.v1.DaemonSetConfigOptionRequest
-	16, // 12: brigade.v1.AgentDaemonService.ResolvePermission:input_type -> brigade.v1.DaemonResolvePermissionRequest
-	17, // 13: brigade.v1.AgentDaemonService.Summarize:input_type -> brigade.v1.DaemonSummarizeRequest
-	5,  // 14: brigade.v1.AgentDaemonService.WriteFile:input_type -> brigade.v1.DaemonWriteFileRequest
-	0,  // 15: brigade.v1.AgentDaemonService.SetSSHKey:input_type -> brigade.v1.DaemonSetSSHKeyRequest
-	1,  // 16: brigade.v1.AgentDaemonService.OpenTerminal:input_type -> brigade.v1.DaemonOpenTerminalRequest
-	3,  // 17: brigade.v1.AgentDaemonService.TerminalInput:input_type -> brigade.v1.DaemonTerminalInputRequest
-	4,  // 18: brigade.v1.AgentDaemonService.TerminalResize:input_type -> brigade.v1.DaemonTerminalResizeRequest
-	7,  // 19: brigade.v1.AgentDaemonService.PluginMCP:input_type -> brigade.v1.DaemonPluginMCPRequest
-	21, // 20: brigade.v1.AgentDaemonService.BrowserInteract:output_type -> brigade.v1.BrowserResponse
-	22, // 21: brigade.v1.AgentDaemonService.GetBrowserDebug:output_type -> brigade.v1.BrowserDebugResponse
-	8,  // 22: brigade.v1.AgentDaemonService.Configure:output_type -> brigade.v1.DaemonConfigureResponse
-	10, // 23: brigade.v1.AgentDaemonService.StreamEvents:output_type -> brigade.v1.DaemonEvent
-	12, // 24: brigade.v1.AgentDaemonService.Prompt:output_type -> brigade.v1.DaemonPromptResponse
-	20, // 25: brigade.v1.AgentDaemonService.Cancel:output_type -> brigade.v1.Empty
-	20, // 26: brigade.v1.AgentDaemonService.FinishStreams:output_type -> brigade.v1.Empty
-	13, // 27: brigade.v1.AgentDaemonService.Status:output_type -> brigade.v1.DaemonStatusResponse
-	14, // 28: brigade.v1.AgentDaemonService.GetMessages:output_type -> brigade.v1.DaemonPayloadResponse
-	14, // 29: brigade.v1.AgentDaemonService.GetCommands:output_type -> brigade.v1.DaemonPayloadResponse
-	14, // 30: brigade.v1.AgentDaemonService.GetConfigOptions:output_type -> brigade.v1.DaemonPayloadResponse
-	14, // 31: brigade.v1.AgentDaemonService.SetConfigOption:output_type -> brigade.v1.DaemonPayloadResponse
-	20, // 32: brigade.v1.AgentDaemonService.ResolvePermission:output_type -> brigade.v1.Empty
-	18, // 33: brigade.v1.AgentDaemonService.Summarize:output_type -> brigade.v1.DaemonSummarizeResponse
-	20, // 34: brigade.v1.AgentDaemonService.WriteFile:output_type -> brigade.v1.Empty
-	20, // 35: brigade.v1.AgentDaemonService.SetSSHKey:output_type -> brigade.v1.Empty
-	2,  // 36: brigade.v1.AgentDaemonService.OpenTerminal:output_type -> brigade.v1.DaemonTerminalOutput
-	20, // 37: brigade.v1.AgentDaemonService.TerminalInput:output_type -> brigade.v1.Empty
-	20, // 38: brigade.v1.AgentDaemonService.TerminalResize:output_type -> brigade.v1.Empty
-	14, // 39: brigade.v1.AgentDaemonService.PluginMCP:output_type -> brigade.v1.DaemonPayloadResponse
-	20, // [20:40] is the sub-list for method output_type
-	0,  // [0:20] is the sub-list for method input_type
+	6,  // 0: brigade.v1.AgentDaemonService.RunOneShot:input_type -> brigade.v1.DaemonOneShotRequest
+	7,  // 1: brigade.v1.AgentDaemonService.CancelOneShot:input_type -> brigade.v1.DaemonCancelOneShotRequest
+	22, // 2: brigade.v1.AgentDaemonService.BrowserInteract:input_type -> brigade.v1.BrowserRequest
+	23, // 3: brigade.v1.AgentDaemonService.GetBrowserDebug:input_type -> brigade.v1.Empty
+	9,  // 4: brigade.v1.AgentDaemonService.Configure:input_type -> brigade.v1.DaemonConfigureRequest
+	12, // 5: brigade.v1.AgentDaemonService.StreamEvents:input_type -> brigade.v1.DaemonStreamEventsRequest
+	14, // 6: brigade.v1.AgentDaemonService.Prompt:input_type -> brigade.v1.DaemonPromptRequest
+	23, // 7: brigade.v1.AgentDaemonService.Cancel:input_type -> brigade.v1.Empty
+	23, // 8: brigade.v1.AgentDaemonService.FinishStreams:input_type -> brigade.v1.Empty
+	23, // 9: brigade.v1.AgentDaemonService.Status:input_type -> brigade.v1.Empty
+	23, // 10: brigade.v1.AgentDaemonService.GetMessages:input_type -> brigade.v1.Empty
+	23, // 11: brigade.v1.AgentDaemonService.GetCommands:input_type -> brigade.v1.Empty
+	23, // 12: brigade.v1.AgentDaemonService.GetConfigOptions:input_type -> brigade.v1.Empty
+	18, // 13: brigade.v1.AgentDaemonService.SetConfigOption:input_type -> brigade.v1.DaemonSetConfigOptionRequest
+	19, // 14: brigade.v1.AgentDaemonService.ResolvePermission:input_type -> brigade.v1.DaemonResolvePermissionRequest
+	20, // 15: brigade.v1.AgentDaemonService.Summarize:input_type -> brigade.v1.DaemonSummarizeRequest
+	5,  // 16: brigade.v1.AgentDaemonService.WriteFile:input_type -> brigade.v1.DaemonWriteFileRequest
+	0,  // 17: brigade.v1.AgentDaemonService.SetSSHKey:input_type -> brigade.v1.DaemonSetSSHKeyRequest
+	1,  // 18: brigade.v1.AgentDaemonService.OpenTerminal:input_type -> brigade.v1.DaemonOpenTerminalRequest
+	3,  // 19: brigade.v1.AgentDaemonService.TerminalInput:input_type -> brigade.v1.DaemonTerminalInputRequest
+	4,  // 20: brigade.v1.AgentDaemonService.TerminalResize:input_type -> brigade.v1.DaemonTerminalResizeRequest
+	10, // 21: brigade.v1.AgentDaemonService.PluginMCP:input_type -> brigade.v1.DaemonPluginMCPRequest
+	8,  // 22: brigade.v1.AgentDaemonService.RunOneShot:output_type -> brigade.v1.DaemonOneShotResponse
+	23, // 23: brigade.v1.AgentDaemonService.CancelOneShot:output_type -> brigade.v1.Empty
+	24, // 24: brigade.v1.AgentDaemonService.BrowserInteract:output_type -> brigade.v1.BrowserResponse
+	25, // 25: brigade.v1.AgentDaemonService.GetBrowserDebug:output_type -> brigade.v1.BrowserDebugResponse
+	11, // 26: brigade.v1.AgentDaemonService.Configure:output_type -> brigade.v1.DaemonConfigureResponse
+	13, // 27: brigade.v1.AgentDaemonService.StreamEvents:output_type -> brigade.v1.DaemonEvent
+	15, // 28: brigade.v1.AgentDaemonService.Prompt:output_type -> brigade.v1.DaemonPromptResponse
+	23, // 29: brigade.v1.AgentDaemonService.Cancel:output_type -> brigade.v1.Empty
+	23, // 30: brigade.v1.AgentDaemonService.FinishStreams:output_type -> brigade.v1.Empty
+	16, // 31: brigade.v1.AgentDaemonService.Status:output_type -> brigade.v1.DaemonStatusResponse
+	17, // 32: brigade.v1.AgentDaemonService.GetMessages:output_type -> brigade.v1.DaemonPayloadResponse
+	17, // 33: brigade.v1.AgentDaemonService.GetCommands:output_type -> brigade.v1.DaemonPayloadResponse
+	17, // 34: brigade.v1.AgentDaemonService.GetConfigOptions:output_type -> brigade.v1.DaemonPayloadResponse
+	17, // 35: brigade.v1.AgentDaemonService.SetConfigOption:output_type -> brigade.v1.DaemonPayloadResponse
+	23, // 36: brigade.v1.AgentDaemonService.ResolvePermission:output_type -> brigade.v1.Empty
+	21, // 37: brigade.v1.AgentDaemonService.Summarize:output_type -> brigade.v1.DaemonSummarizeResponse
+	23, // 38: brigade.v1.AgentDaemonService.WriteFile:output_type -> brigade.v1.Empty
+	23, // 39: brigade.v1.AgentDaemonService.SetSSHKey:output_type -> brigade.v1.Empty
+	2,  // 40: brigade.v1.AgentDaemonService.OpenTerminal:output_type -> brigade.v1.DaemonTerminalOutput
+	23, // 41: brigade.v1.AgentDaemonService.TerminalInput:output_type -> brigade.v1.Empty
+	23, // 42: brigade.v1.AgentDaemonService.TerminalResize:output_type -> brigade.v1.Empty
+	17, // 43: brigade.v1.AgentDaemonService.PluginMCP:output_type -> brigade.v1.DaemonPayloadResponse
+	22, // [22:44] is the sub-list for method output_type
+	0,  // [0:22] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name
@@ -1439,7 +1698,7 @@ func file_brigade_v1_agent_daemon_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_brigade_v1_agent_daemon_proto_rawDesc), len(file_brigade_v1_agent_daemon_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

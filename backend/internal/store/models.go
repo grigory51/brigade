@@ -106,6 +106,12 @@ const (
 	TelegramNewSessionDelete  TelegramNewSessionAction = "delete"
 )
 
+type TelegramInlineSettings struct {
+	Enabled     bool
+	ModelID     string
+	Instruction string
+}
+
 // TelegramBot — персональный бот пользователя и шаблон ACP-сессий, создаваемых из
 // Telegram. Token расшифровывается только внутри backend и никогда не возвращается в API.
 type TelegramBot struct {
@@ -133,6 +139,8 @@ type TelegramBot struct {
 	BusinessEnabled       bool
 	BusinessCanReply      bool
 	SendDelaySeconds      int32
+	Inline                TelegramInlineSettings
+	PreserveInline        bool // При обновлении старым клиентом поле inline отсутствует.
 	CreatedAt             time.Time
 }
 

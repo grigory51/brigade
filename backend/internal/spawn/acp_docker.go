@@ -13,12 +13,15 @@ import (
 	"time"
 
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/api/types/volume"
+	"github.com/docker/docker/client"
 	"github.com/docker/go-connections/nat"
 )
 
 const (
+	shadowOwnerLabel = "brigade.shadow.owner"
 	// daemonPort — фиксированный порт Connect-сервера демона внутри контейнера сессии.
 	daemonPort = 8787
 	// basePath — системный PATH контейнера. Задаётся явно: при заполнении Env docker не
@@ -143,16 +146,17 @@ func (d *DockerACPSpawner) StartDaemon(ctx context.Context, spec Spec, stateID, 
 	}
 
 	var mounts []mount.Mount
-	if spec.HomeHost != "" {
+	if spec.Ephemeral {
+		// Временный home не должен переживать runtime или монтировать данные владельца.
+		spec.Cwd = AgentHome
+	} else if spec.HomeHost != "" {
 		// .ssh не монтируется: приватный ключ живёт в ssh-agent демона, а ~/.ssh/config с
 		// путём к его сокету демон пишет сам внутри контейнера.
 		mounts = []mount.Mount{
 			{Type: mount.TypeBind, Source: spec.HomeHost + "/.brigade/" + spec.SessionID, Target: AgentHome + daemonLogDir + "/" + spec.SessionID},
 			{Type: mount.TypeBind, Source: spec.HomeHost + "/workspace/" + spec.SessionID, Target: ContainerWorkdir + "/" + spec.SessionID},
 		}
-		if !spec.Ephemeral {
-			mounts = append(mounts, mount.Mount{Type: mount.TypeBind, Source: spec.HomeHost + "/.claude", Target: AgentHome + "/.claude"})
-		}
+		mounts = append(mounts, mount.Mount{Type: mount.TypeBind, Source: spec.HomeHost + "/.claude", Target: AgentHome + "/.claude"})
 	} else {
 		// Fallback без персонального home: named volume per-session на весь home. Утечки между
 		// сессиями нет (том свой), всё durable внутри своей сессии.
@@ -199,6 +203,10 @@ func (d *DockerACPSpawner) StartDaemon(ctx context.Context, spec Spec, stateID, 
 		PortBindings: nat.PortMap{daemonNatPort: []nat.PortBinding{{HostIP: "127.0.0.1", HostPort: ""}}},
 	}
 	hardenAgentContainer(hostCfg)
+	if spec.Ephemeral {
+		cfg.Labels[shadowOwnerLabel] = pubKey
+		hostCfg.Tmpfs = map[string]string{AgentHome: fmt.Sprintf("uid=%d,gid=%d,mode=0700", AgentUID, AgentGID)}
+	}
 
 	name := "brigade-acp-" + spec.SessionID
 	if err := cli.ContainerRemove(ctx, name, container.RemoveOptions{Force: true}); err != nil && !strings.Contains(err.Error(), "No such container") {
@@ -223,6 +231,51 @@ func (d *DockerACPSpawner) StartDaemon(ctx context.Context, spec Spec, stateID, 
 		return "", err
 	}
 	return addr, nil
+}
+
+// ShadowCurrent проверяет и образ проекта, и read-only слои агента после RefreshRuntime.
+func (d *DockerACPSpawner) ShadowCurrent(ctx context.Context, spec Spec) (bool, error) {
+	info, err := d.spawner.cli.ContainerInspect(ctx, "brigade-acp-"+spec.SessionID)
+	if client.IsErrNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if info.State == nil || !info.State.Running || info.State.Paused || info.State.Restarting {
+		return false, nil
+	}
+	image, err := d.spawner.cli.ImageInspect(ctx, spec.Image)
+	if err != nil {
+		return false, err
+	}
+	expected, _, err := d.spawner.runtimeMounts(ctx, spec.Layers)
+	return info.Image == image.ID && runtimeMountsCurrent(info.Mounts, expected), err
+}
+
+// RemoveShadow удаляет только временные контейнеры этого инстанса. Пустой id
+// используется при старте для уборки после аварийного завершения Brigade.
+func (d *DockerACPSpawner) RemoveShadow(ctx context.Context, pubKey, id string) error {
+	if pubKey == "" {
+		return fmt.Errorf("spawn: missing shadow owner")
+	}
+	args := filters.NewArgs(filters.Arg("label", shadowOwnerLabel+"="+pubKey))
+	if id != "" {
+		args.Add("label", labelSessionID+"="+id)
+	}
+	list, err := d.spawner.cli.ContainerList(ctx, container.ListOptions{All: true, Filters: args})
+	if err != nil {
+		return err
+	}
+	for _, item := range list {
+		if item.Labels[shadowOwnerLabel] != pubKey || (id != "" && item.Labels[labelSessionID] != id) {
+			continue
+		}
+		if err := d.spawner.cli.ContainerRemove(ctx, item.ID, container.RemoveOptions{Force: true}); err != nil && !client.IsErrNotFound(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 // waitDaemonReady опрашивает HTTP-эндпоинт демона, пока тот не начнёт отвечать (любой

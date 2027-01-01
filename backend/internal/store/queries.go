@@ -243,7 +243,7 @@ const telegramBotSelect = `SELECT id, user_id, token, telegram_id, username, nam
 	bind_token_hash, bind_token_expires_at, update_offset, supports_guest_queries,
 	has_topics_enabled, session_mode, new_session_action,
 	business_connection_id, business_owner_id, business_enabled, business_can_reply, send_delay_seconds,
-	created_at FROM telegram_bots`
+	inline_enabled, inline_model_id, inline_instruction, created_at FROM telegram_bots`
 
 func (s *Store) ListTelegramBots(ctx context.Context, userID string) ([]TelegramBot, error) {
 	rows, err := s.db.QueryContext(ctx, telegramBotSelect+` WHERE user_id = ? ORDER BY created_at`, userID)
@@ -288,7 +288,8 @@ func (s *Store) scanTelegramBot(row rowScanner) (TelegramBot, error) {
 		&bot.Image, &mcp, &bot.BindTokenHash, &bindExpires, &bot.UpdateOffset,
 		&bot.SupportsGuestQueries, &bot.HasTopicsEnabled, &bot.SessionMode, &bot.NewSessionAction,
 		&bot.BusinessConnectionID, &bot.BusinessOwnerID, &bot.BusinessEnabled,
-		&bot.BusinessCanReply, &bot.SendDelaySeconds, &createdAt); err != nil {
+		&bot.BusinessCanReply, &bot.SendDelaySeconds,
+		&bot.Inline.Enabled, &bot.Inline.ModelID, &bot.Inline.Instruction, &createdAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return TelegramBot{}, ErrNotFound
 		}
@@ -320,14 +321,18 @@ func (s *Store) SaveTelegramBot(ctx context.Context, bot TelegramBot) error {
 		 owner_telegram_username, agent_type, auth_profile, image, mcp_servers,
 		 bind_token_hash, bind_token_expires_at, update_offset, supports_guest_queries,
 		 has_topics_enabled, session_mode, new_session_action, business_connection_id,
-		 business_owner_id, business_enabled, business_can_reply, send_delay_seconds, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 business_owner_id, business_enabled, business_can_reply, send_delay_seconds,
+		 inline_enabled, inline_model_id, inline_instruction, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET token=excluded.token, telegram_id=excluded.telegram_id,
 		 username=excluded.username, name=excluded.name, agent_type=excluded.agent_type,
 		 auth_profile=excluded.auth_profile, image=excluded.image, mcp_servers=excluded.mcp_servers,
 		 supports_guest_queries=excluded.supports_guest_queries,
 		 has_topics_enabled=excluded.has_topics_enabled, session_mode=excluded.session_mode,
 		 new_session_action=excluded.new_session_action, send_delay_seconds=excluded.send_delay_seconds,
+		 inline_enabled=CASE WHEN ? THEN inline_enabled ELSE excluded.inline_enabled END,
+		 inline_model_id=CASE WHEN ? THEN inline_model_id ELSE excluded.inline_model_id END,
+		 inline_instruction=CASE WHEN ? THEN inline_instruction ELSE excluded.inline_instruction END,
 		 updated_at=excluded.updated_at
 		WHERE telegram_bots.user_id=excluded.user_id`,
 		bot.ID, bot.UserID, s.cipher.Encrypt(bot.Token), bot.TelegramID, bot.Username, bot.Name,
@@ -335,7 +340,9 @@ func (s *Store) SaveTelegramBot(ctx context.Context, bot TelegramBot) error {
 		bot.Image, strings.Join(bot.McpServers, ","), bot.BindTokenHash,
 		toUnix(bot.BindTokenExpiresAt), bot.UpdateOffset, bot.SupportsGuestQueries,
 		bot.HasTopicsEnabled, bot.SessionMode, bot.NewSessionAction,
-		bot.BusinessConnectionID, bot.BusinessOwnerID, bot.BusinessEnabled, bot.BusinessCanReply, bot.SendDelaySeconds, now, now)
+		bot.BusinessConnectionID, bot.BusinessOwnerID, bot.BusinessEnabled, bot.BusinessCanReply, bot.SendDelaySeconds,
+		bot.Inline.Enabled, bot.Inline.ModelID, bot.Inline.Instruction, now, now,
+		bot.PreserveInline, bot.PreserveInline, bot.PreserveInline)
 	if err != nil {
 		return fmt.Errorf("store: save telegram bot: %w", err)
 	}
@@ -871,6 +878,31 @@ func (s *Store) SetCodexAuthJSON(ctx context.Context, userID, authJSON string) e
 		return fmt.Errorf("store: set codex auth: %w", err)
 	}
 	return nil
+}
+
+// RotateCodexCredential не перезаписывает новый логин или результат параллельной
+// ротации. Сравнение в UPDATE выполняется по исходному шифротексту.
+func (s *Store) RotateCodexCredential(ctx context.Context, userID, profile, previous, next string) error {
+	var encrypted string
+	var err error
+	if profile == "chatgpt" {
+		err = s.db.QueryRowContext(ctx, "SELECT codex_auth_json FROM user_settings WHERE user_id = ?", userID).Scan(&encrypted)
+	} else {
+		err = s.db.QueryRowContext(ctx, "SELECT secret FROM agent_connections WHERE user_id = ? AND id = ?", userID, profile).Scan(&encrypted)
+	}
+	if err != nil {
+		return err
+	}
+	if s.cipher.Decrypt(encrypted) != previous {
+		return nil
+	}
+	now := toUnix(time.Now())
+	if profile == "chatgpt" {
+		_, err = s.db.ExecContext(ctx, "UPDATE user_settings SET codex_auth_json = ?, updated_at = ? WHERE user_id = ? AND codex_auth_json = ?", s.cipher.Encrypt(next), now, userID, encrypted)
+	} else {
+		_, err = s.db.ExecContext(ctx, "UPDATE agent_connections SET secret = ?, updated_at = ? WHERE user_id = ? AND id = ? AND secret = ?", s.cipher.Encrypt(next), now, userID, profile, encrypted)
+	}
+	return err
 }
 
 // UpdateSessionMcp сохраняет набор включённых MCP-серверов сессии.

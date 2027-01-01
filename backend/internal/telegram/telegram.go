@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	acpsdk "github.com/coder/acp-go-sdk"
 	"github.com/google/uuid"
 
 	"github.com/grigory51/brigade/backend/internal/acp"
@@ -41,6 +42,8 @@ const (
 )
 
 type sessionRegistry interface {
+	RunOneShot(context.Context, session.OneShotRequest) (string, error)
+	OneShotModels(context.Context, session.OneShotRequest) ([]acpsdk.SessionConfigOption, error)
 	Get(context.Context, string, string) (store.Session, error)
 	Create(context.Context, string, store.SessionKind, string, string, string, string, []string, string, string, string, string, string) (store.Session, error)
 	Rename(context.Context, string, string, string) (store.Session, error)
@@ -65,10 +68,18 @@ type Service struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	mu     sync.Mutex
-	polls  map[string]context.CancelFunc
-	busy   map[string]bool
-	again  map[string]bool
-	latest map[telegramConversation]int64
+	// Конфигурация и соответствующая ей подписка Telegram меняются вместе.
+	configMu sync.Mutex
+	bots     map[string]*botRuntime
+	busy     map[string]bool
+	again    map[string]bool
+	latest   map[telegramConversation]int64
+}
+
+type botRuntime struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	inline *inlineState
 }
 
 type telegramConversation struct {
@@ -82,7 +93,7 @@ func New(st *store.Store, registry *session.Registry, images *agentimage.Service
 	return &Service{
 		store: st, registry: registry, images: images, api: newBotAPI(), mode: mode,
 		webhookURL: strings.TrimRight(webhookURL, "/"), secretKey: secretKey,
-		ctx: ctx, cancel: cancel, polls: make(map[string]context.CancelFunc), busy: make(map[string]bool), again: make(map[string]bool), latest: make(map[telegramConversation]int64),
+		ctx: ctx, cancel: cancel, bots: make(map[string]*botRuntime), busy: make(map[string]bool), again: make(map[string]bool), latest: make(map[telegramConversation]int64),
 	}
 }
 
@@ -124,9 +135,7 @@ func (s *Service) Close() {
 	s.cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, cancel := range s.polls {
-		cancel()
-	}
+	clear(s.bots)
 }
 
 func (s *Service) List(ctx context.Context, userID string) ([]store.TelegramBot, error) {
@@ -134,6 +143,8 @@ func (s *Service) List(ctx context.Context, userID string) ([]store.TelegramBot,
 }
 
 func (s *Service) Save(ctx context.Context, userID string, bot store.TelegramBot) (store.TelegramBot, error) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
 	previousToken := ""
 	var previousTelegramID int64
 	if bot.ID != "" {
@@ -174,6 +185,8 @@ func (s *Service) Save(ctx context.Context, userID string, bot store.TelegramBot
 		}
 	}
 	bot.UserID = userID
+	bot.Inline.ModelID = strings.TrimSpace(bot.Inline.ModelID)
+	bot.Inline.Instruction = strings.TrimSpace(bot.Inline.Instruction)
 	if bot.SessionMode != "" && bot.SessionMode != store.TelegramSessionThreads && bot.SessionMode != store.TelegramSessionChat {
 		return store.TelegramBot{}, errors.New("telegram: неизвестный режим сессий")
 	}
@@ -205,15 +218,31 @@ func (s *Service) Save(ctx context.Context, userID string, bot store.TelegramBot
 	if err := s.store.SaveTelegramBot(ctx, bot); err != nil {
 		return store.TelegramBot{}, err
 	}
-	if err := s.activate(bot); err != nil {
+	// При сохранении из старого клиента store сохраняет прежние настройки Inline.
+	saved, err := s.store.GetTelegramBot(s.ctx, bot.ID)
+	if err != nil {
+		s.deactivate(bot.ID)
 		return store.TelegramBot{}, err
 	}
-	if s.mode == "webhook" && previousToken != "" && previousToken != bot.Token {
+	if err := s.activate(saved); err != nil {
+		return store.TelegramBot{}, err
+	}
+	if s.mode == "webhook" && previousToken != "" && previousToken != saved.Token {
 		if err := s.api.deleteWebhook(ctx, previousToken); err != nil {
-			log.Printf("telegram: remove previous webhook @%s: %v", bot.Username, err)
+			log.Printf("telegram: remove previous webhook @%s: %v", saved.Username, err)
 		}
 	}
-	return s.store.GetTelegramBot(ctx, bot.ID)
+	return saved, nil
+}
+
+func (s *Service) InlineModels(ctx context.Context, userID, agentType, authProfile, image string) ([]acpsdk.SessionConfigOption, error) {
+	bot := store.TelegramBot{UserID: userID, AgentType: agentType, AuthProfile: authProfile, Image: image}
+	if err := s.validateTemplate(ctx, &bot); err != nil {
+		return nil, err
+	}
+	return s.registry.OneShotModels(ctx, session.OneShotRequest{
+		UserID: userID, AgentType: bot.AgentType, AuthProfile: bot.AuthProfile, Image: bot.Image,
+	})
 }
 
 func (s *Service) validateTemplate(ctx context.Context, bot *store.TelegramBot) error {
@@ -240,8 +269,10 @@ func (s *Service) validateTemplate(ctx context.Context, bot *store.TelegramBot) 
 		if bot.AuthProfile != "chatgpt" && bot.AuthProfile != "api-key" {
 			return errors.New("telegram: Codex auth profile must be chatgpt or api-key")
 		}
-	} else {
+	} else if bot.AuthProfile == "" || bot.AuthProfile == "claude-token" {
 		bot.AuthProfile = "claude-token"
+	} else {
+		return errors.New("telegram: подключение агента не найдено")
 	}
 	image, err := s.images.Resolve(ctx, bot.UserID, bot.Image)
 	if err != nil {
@@ -265,6 +296,8 @@ func (s *Service) validateTemplate(ctx context.Context, bot *store.TelegramBot) 
 }
 
 func (s *Service) Delete(ctx context.Context, userID, id string) error {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
 	bot, err := s.store.GetTelegramBot(ctx, id)
 	if err != nil || bot.UserID != userID {
 		return store.ErrNotFound
@@ -297,19 +330,38 @@ func (s *Service) BindingLink(ctx context.Context, userID, id string) (string, t
 }
 
 func (s *Service) activate(bot store.TelegramBot) error {
-	s.deactivate(bot.ID)
+	ctx, cancel := context.WithCancel(s.ctx)
+	active := &botRuntime{ctx: ctx, cancel: cancel}
+	s.mu.Lock()
+	if previous := s.bots[bot.ID]; previous != nil {
+		previous.cancel()
+	}
+	s.bots[bot.ID] = active
+	s.mu.Unlock()
+
+	var err error
 	if s.mode == "webhook" {
-		if err := s.api.setWebhook(s.ctx, bot.Token, s.webhookURL+"/"+bot.ID, s.webhookSecret(bot.ID, bot.Token)); err != nil {
-			return err
-		}
+		err = s.api.setWebhook(ctx, bot.Token, s.webhookURL+"/"+bot.ID, s.webhookSecret(bot.ID, bot.Token), bot.Inline.Enabled)
 	} else {
-		if err := s.api.deleteWebhook(s.ctx, bot.Token); err != nil {
-			return err
+		err = s.api.deleteWebhook(ctx, bot.Token)
+	}
+	s.mu.Lock()
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		if s.bots[bot.ID] == active {
+			delete(s.bots, bot.ID)
 		}
-		ctx, cancel := context.WithCancel(s.ctx)
-		s.mu.Lock()
-		s.polls[bot.ID] = cancel
 		s.mu.Unlock()
+		cancel()
+		return err
+	}
+	if bot.Inline.Enabled {
+		active.inline = newInlineState(ctx)
+	}
+	s.mu.Unlock()
+	if s.mode != "webhook" {
 		go s.poll(ctx, bot.ID)
 	}
 	s.kick(bot.ID)
@@ -318,9 +370,9 @@ func (s *Service) activate(bot store.TelegramBot) error {
 
 func (s *Service) deactivate(id string) {
 	s.mu.Lock()
-	if cancel := s.polls[id]; cancel != nil {
-		cancel()
-		delete(s.polls, id)
+	if active := s.bots[id]; active != nil {
+		active.cancel()
+		delete(s.bots, id)
 	}
 	s.mu.Unlock()
 }
@@ -331,7 +383,7 @@ func (s *Service) poll(ctx context.Context, botID string) {
 		if err != nil {
 			return
 		}
-		updates, err := s.api.getUpdates(ctx, bot.Token, bot.UpdateOffset)
+		updates, err := s.api.getUpdates(ctx, bot.Token, bot.UpdateOffset, bot.Inline.Enabled)
 		if err != nil {
 			if ctx.Err() == nil {
 				log.Printf("telegram: poll @%s: %v", bot.Username, err)
@@ -355,6 +407,12 @@ func (s *Service) poll(ctx context.Context, botID string) {
 func (s *Service) accept(ctx context.Context, bot store.TelegramBot, update telegramUpdate) error {
 	if update.UpdateID < bot.UpdateOffset {
 		return nil
+	}
+	if update.InlineQuery != nil {
+		if err := s.acceptInline(ctx, bot, update); err != nil {
+			return err
+		}
+		return s.store.SetTelegramUpdateOffset(ctx, bot.ID, update.UpdateID+1)
 	}
 	raw, err := json.Marshal(update)
 	if err != nil {
@@ -887,6 +945,12 @@ func (s *Service) bindOwner(bot store.TelegramBot, in inbound) {
 		s.finishWithReply(bot, []inbound{in}, "Не удалось привязать Telegram к Brigade.", err)
 		return
 	}
+	s.mu.Lock()
+	if active := s.bots[bot.ID]; active != nil && active.inline != nil {
+		active.inline.cancel()
+		active.inline = newInlineState(active.ctx)
+	}
+	s.mu.Unlock()
 	message := "Telegram подключён к Brigade. Напишите задачу в личном чате; топики можно использовать для отдельных сессий."
 	if bot.SessionMode == store.TelegramSessionChat {
 		message = "Telegram подключён к Brigade. Напишите задачу в личном чате. Команда /new завершит текущую сессию и создаст новую."

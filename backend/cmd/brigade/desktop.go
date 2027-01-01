@@ -83,7 +83,11 @@ func runDesktop() {
 		log.Fatalf("brigade desktop: agent runtime: %v", err)
 	}
 	prependBundledTools(appDir, resources)
-	go runServer(cfgPath)
+	go func() {
+		if err := runServer(cfgPath); err != nil {
+			log.Fatalf("brigade desktop: server: %v", err)
+		}
+	}()
 	if !waitReady(desktopAddr, 15*time.Second) {
 		log.Fatalf("brigade desktop: сервер не поднялся за отведённое время")
 	}

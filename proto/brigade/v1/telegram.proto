@@ -3,6 +3,7 @@ syntax = "proto3";
 package brigade.v1;
 
 import "brigade/v1/auth.proto";
+import "brigade/v1/session.proto";
 
 // TelegramBot — пользовательский бот и шаблон создаваемых им ACP-сессий.
 message TelegramBot {
@@ -28,6 +29,19 @@ message TelegramBot {
   bool business_can_reply = 17;
   // 0, 5 или 10 секунд на отмену отправки Business-ответа.
   optional uint32 send_delay_seconds = 18;
+  TelegramInlineSettings inline = 19;
+}
+
+message TelegramInlineSettings {
+  bool enabled = 1;
+  string model_id = 2;
+  string instruction = 3;
+}
+
+message GetInlineModelsRequest {
+  string agent_type = 1;
+  string auth_profile = 2;
+  string image = 3;
 }
 
 message SendTelegramDraftRequest {
@@ -71,6 +85,7 @@ message TelegramBindingLink {
 }
 
 service TelegramService {
+  rpc GetInlineModels(GetInlineModelsRequest) returns (GetSessionModelsResponse) {}
   rpc ListBots(Empty) returns (ListTelegramBotsResponse) {}
   rpc SaveBot(SaveTelegramBotRequest) returns (TelegramBot) {}
   rpc DeleteBot(TelegramBotRequest) returns (Empty) {}

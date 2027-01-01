@@ -33,6 +33,9 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// TelegramServiceGetInlineModelsProcedure is the fully-qualified name of the TelegramService's
+	// GetInlineModels RPC.
+	TelegramServiceGetInlineModelsProcedure = "/brigade.v1.TelegramService/GetInlineModels"
 	// TelegramServiceListBotsProcedure is the fully-qualified name of the TelegramService's ListBots
 	// RPC.
 	TelegramServiceListBotsProcedure = "/brigade.v1.TelegramService/ListBots"
@@ -54,6 +57,7 @@ const (
 
 // TelegramServiceClient is a client for the brigade.v1.TelegramService service.
 type TelegramServiceClient interface {
+	GetInlineModels(context.Context, *connect.Request[v1.GetInlineModelsRequest]) (*connect.Response[v1.GetSessionModelsResponse], error)
 	ListBots(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.ListTelegramBotsResponse], error)
 	SaveBot(context.Context, *connect.Request[v1.SaveTelegramBotRequest]) (*connect.Response[v1.TelegramBot], error)
 	DeleteBot(context.Context, *connect.Request[v1.TelegramBotRequest]) (*connect.Response[v1.Empty], error)
@@ -73,6 +77,12 @@ func NewTelegramServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 	baseURL = strings.TrimRight(baseURL, "/")
 	telegramServiceMethods := v1.File_brigade_v1_telegram_proto.Services().ByName("TelegramService").Methods()
 	return &telegramServiceClient{
+		getInlineModels: connect.NewClient[v1.GetInlineModelsRequest, v1.GetSessionModelsResponse](
+			httpClient,
+			baseURL+TelegramServiceGetInlineModelsProcedure,
+			connect.WithSchema(telegramServiceMethods.ByName("GetInlineModels")),
+			connect.WithClientOptions(opts...),
+		),
 		listBots: connect.NewClient[v1.Empty, v1.ListTelegramBotsResponse](
 			httpClient,
 			baseURL+TelegramServiceListBotsProcedure,
@@ -114,12 +124,18 @@ func NewTelegramServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // telegramServiceClient implements TelegramServiceClient.
 type telegramServiceClient struct {
+	getInlineModels   *connect.Client[v1.GetInlineModelsRequest, v1.GetSessionModelsResponse]
 	listBots          *connect.Client[v1.Empty, v1.ListTelegramBotsResponse]
 	saveBot           *connect.Client[v1.SaveTelegramBotRequest, v1.TelegramBot]
 	deleteBot         *connect.Client[v1.TelegramBotRequest, v1.Empty]
 	createBindingLink *connect.Client[v1.TelegramBotRequest, v1.TelegramBindingLink]
 	sendDraft         *connect.Client[v1.SendTelegramDraftRequest, v1.Empty]
 	getBusinessPhoto  *connect.Client[v1.GetTelegramBusinessPhotoRequest, v1.GetTelegramBusinessPhotoResponse]
+}
+
+// GetInlineModels calls brigade.v1.TelegramService.GetInlineModels.
+func (c *telegramServiceClient) GetInlineModels(ctx context.Context, req *connect.Request[v1.GetInlineModelsRequest]) (*connect.Response[v1.GetSessionModelsResponse], error) {
+	return c.getInlineModels.CallUnary(ctx, req)
 }
 
 // ListBots calls brigade.v1.TelegramService.ListBots.
@@ -154,6 +170,7 @@ func (c *telegramServiceClient) GetBusinessPhoto(ctx context.Context, req *conne
 
 // TelegramServiceHandler is an implementation of the brigade.v1.TelegramService service.
 type TelegramServiceHandler interface {
+	GetInlineModels(context.Context, *connect.Request[v1.GetInlineModelsRequest]) (*connect.Response[v1.GetSessionModelsResponse], error)
 	ListBots(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.ListTelegramBotsResponse], error)
 	SaveBot(context.Context, *connect.Request[v1.SaveTelegramBotRequest]) (*connect.Response[v1.TelegramBot], error)
 	DeleteBot(context.Context, *connect.Request[v1.TelegramBotRequest]) (*connect.Response[v1.Empty], error)
@@ -169,6 +186,12 @@ type TelegramServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewTelegramServiceHandler(svc TelegramServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	telegramServiceMethods := v1.File_brigade_v1_telegram_proto.Services().ByName("TelegramService").Methods()
+	telegramServiceGetInlineModelsHandler := connect.NewUnaryHandler(
+		TelegramServiceGetInlineModelsProcedure,
+		svc.GetInlineModels,
+		connect.WithSchema(telegramServiceMethods.ByName("GetInlineModels")),
+		connect.WithHandlerOptions(opts...),
+	)
 	telegramServiceListBotsHandler := connect.NewUnaryHandler(
 		TelegramServiceListBotsProcedure,
 		svc.ListBots,
@@ -207,6 +230,8 @@ func NewTelegramServiceHandler(svc TelegramServiceHandler, opts ...connect.Handl
 	)
 	return "/brigade.v1.TelegramService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case TelegramServiceGetInlineModelsProcedure:
+			telegramServiceGetInlineModelsHandler.ServeHTTP(w, r)
 		case TelegramServiceListBotsProcedure:
 			telegramServiceListBotsHandler.ServeHTTP(w, r)
 		case TelegramServiceSaveBotProcedure:
@@ -227,6 +252,10 @@ func NewTelegramServiceHandler(svc TelegramServiceHandler, opts ...connect.Handl
 
 // UnimplementedTelegramServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedTelegramServiceHandler struct{}
+
+func (UnimplementedTelegramServiceHandler) GetInlineModels(context.Context, *connect.Request[v1.GetInlineModelsRequest]) (*connect.Response[v1.GetSessionModelsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("brigade.v1.TelegramService.GetInlineModels is not implemented"))
+}
 
 func (UnimplementedTelegramServiceHandler) ListBots(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.ListTelegramBotsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("brigade.v1.TelegramService.ListBots is not implemented"))

@@ -190,15 +190,19 @@ func (s *SessionService) GetModels(ctx context.Context, req *connect.Request[v1.
 	if err != nil {
 		return nil, sessionError(err)
 	}
+	return modelChoices(configOptionsToProto(options)), nil
+}
+
+func modelChoices(options []*v1.AcpConfigOption) *connect.Response[v1.GetSessionModelsResponse] {
 	response := &v1.GetSessionModelsResponse{}
-	for _, option := range configOptionsToProto(options) {
+	for _, option := range options {
 		if option.Category == "model" {
 			response.Models = option.Options
 			response.DefaultModelId = option.CurrentValue
 			break
 		}
 	}
-	return connect.NewResponse(response), nil
+	return connect.NewResponse(response)
 }
 
 func (s *SessionService) SetModel(ctx context.Context, req *connect.Request[v1.SetSessionModelRequest]) (*connect.Response[v1.Empty], error) {

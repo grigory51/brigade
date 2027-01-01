@@ -10,8 +10,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
@@ -54,8 +57,7 @@ func main() {
 		SilenceUsage: true,
 		// Без подкоманды — запуск основного сервиса.
 		RunE: func(_ *cobra.Command, _ []string) error {
-			runServer(configPath)
-			return nil
+			return runServer(configPath)
 		},
 	}
 	root.PersistentFlags().StringVar(&configPath, "config", configPath, "path to the YAML config file")
@@ -99,7 +101,7 @@ func defaultConfigPath() string {
 
 // runServer запускает основной сервис brigade: конфиг → SQLite → домены → HTTP-сервер
 // с ConnectRPC-хендлерами, WS-терминалом, AG-UI (SSE) и встроенным фронтендом.
-func runServer(configPath string) {
+func runServer(configPath string) error {
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		log.Fatalf("brigade: config: %v", err)
@@ -200,6 +202,7 @@ func runServer(configPath string) {
 	// Реестр живых сессий поверх store и спавнера. Режим фиксируется в каждой сессии;
 	// подписочный токен Claude берётся per-user из store при создании сессии.
 	registry := session.NewRegistry(st, spawner, store.SessionMode(cfg.Mode), cfg.WorkDir, cfg.AgentHomeDir, cfg.MaxContainers, previewSvc, notifySvc, authSvc, memorySvc)
+	registry.ConfigureShadowRuntime(cfg.Shadow.Runtime.IdleTimeout, cfg.Shadow.Runtime.MaxConcurrentRuns)
 	defer registry.Close()
 	pluginManager := plugin.New(cfg.PluginsDir, st)
 	if err := pluginManager.RegisterBundles(ctx, cfg.Plugins.Bundles); err != nil {
@@ -332,23 +335,44 @@ func runServer(configPath string) {
 	}
 	handler = httpaccess.Wrap("brigade", handler)
 
-	// Встроенная TLS-терминация: отдельный HTTPS-listener с тем же handler'ом.
-	// Plain-listener на Addr продолжает работать (локальный доступ, API для агентов).
-	if cfg.TLS.Addr != "" {
-		go func() {
-			log.Printf("brigade: tls listening on %s", cfg.TLS.Addr)
-			if err := http.ListenAndServeTLS(cfg.TLS.Addr, cfg.TLS.CertFile, cfg.TLS.KeyFile, handler); err != nil {
-				log.Fatalf("brigade: tls server: %v", err)
-			}
-		}()
+	// В desktop процессом управляет нативное окно, а не сигналы сервера.
+	serverCtx := ctx
+	if !desktopMode {
+		var stop context.CancelFunc
+		serverCtx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
 	}
-
-	// Кликабельный URL в логе: пустой/wildcard-хост в Addr (":10000", "0.0.0.0:…")
-	// заменяется на localhost, чтобы ссылку можно было открыть из терминала.
 	log.Printf("brigade: mode=%s, listening on %s", cfg.Mode, listenURL(cfg.Addr))
-	if err := http.ListenAndServe(cfg.Addr, handler); err != nil {
-		log.Fatalf("brigade: server: %v", err)
+	return serveHTTP(serverCtx, &http.Server{Addr: cfg.Addr, Handler: handler}, cfg.TLS)
+}
+
+// Оба listener должны остановиться до закрытия реестра, Docker-клиента и БД.
+func serveHTTP(ctx context.Context, plain *http.Server, tls config.TLSConfig) error {
+	servers := []*http.Server{plain}
+	failed := make(chan error, 2)
+	go func() { failed <- plain.ListenAndServe() }()
+	if tls.Addr != "" {
+		secure := &http.Server{Addr: tls.Addr, Handler: plain.Handler}
+		servers = append(servers, secure)
+		log.Printf("brigade: tls listening on %s", tls.Addr)
+		go func() { failed <- secure.ListenAndServeTLS(tls.CertFile, tls.KeyFile) }()
 	}
+	var err error
+	select {
+	case <-ctx.Done():
+	case err = <-failed:
+	}
+	// Долгоживущие SSE не должны исчерпать время остановки контейнера.
+	drain, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	for _, server := range servers {
+		if shutdownErr := server.Shutdown(drain); shutdownErr != nil {
+			if closeErr := server.Close(); closeErr != nil {
+				log.Printf("brigade: close listener: %v", closeErr)
+			}
+		}
+	}
+	return err
 }
 
 // applyRuntimeSettings накладывает настройки режима из интерфейса на конфиг и возвращает

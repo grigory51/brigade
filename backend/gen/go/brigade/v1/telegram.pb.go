@@ -43,7 +43,8 @@ type TelegramBot struct {
 	BusinessConnected bool   `protobuf:"varint,16,opt,name=business_connected,json=businessConnected,proto3" json:"business_connected,omitempty"`
 	BusinessCanReply  bool   `protobuf:"varint,17,opt,name=business_can_reply,json=businessCanReply,proto3" json:"business_can_reply,omitempty"`
 	// 0, 5 или 10 секунд на отмену отправки Business-ответа.
-	SendDelaySeconds *uint32 `protobuf:"varint,18,opt,name=send_delay_seconds,json=sendDelaySeconds,proto3,oneof" json:"send_delay_seconds,omitempty"`
+	SendDelaySeconds *uint32                 `protobuf:"varint,18,opt,name=send_delay_seconds,json=sendDelaySeconds,proto3,oneof" json:"send_delay_seconds,omitempty"`
+	Inline           *TelegramInlineSettings `protobuf:"bytes,19,opt,name=inline,proto3" json:"inline,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -197,6 +198,133 @@ func (x *TelegramBot) GetSendDelaySeconds() uint32 {
 	return 0
 }
 
+func (x *TelegramBot) GetInline() *TelegramInlineSettings {
+	if x != nil {
+		return x.Inline
+	}
+	return nil
+}
+
+type TelegramInlineSettings struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	ModelId       string                 `protobuf:"bytes,2,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
+	Instruction   string                 `protobuf:"bytes,3,opt,name=instruction,proto3" json:"instruction,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TelegramInlineSettings) Reset() {
+	*x = TelegramInlineSettings{}
+	mi := &file_brigade_v1_telegram_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TelegramInlineSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TelegramInlineSettings) ProtoMessage() {}
+
+func (x *TelegramInlineSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_brigade_v1_telegram_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TelegramInlineSettings.ProtoReflect.Descriptor instead.
+func (*TelegramInlineSettings) Descriptor() ([]byte, []int) {
+	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *TelegramInlineSettings) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *TelegramInlineSettings) GetModelId() string {
+	if x != nil {
+		return x.ModelId
+	}
+	return ""
+}
+
+func (x *TelegramInlineSettings) GetInstruction() string {
+	if x != nil {
+		return x.Instruction
+	}
+	return ""
+}
+
+type GetInlineModelsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentType     string                 `protobuf:"bytes,1,opt,name=agent_type,json=agentType,proto3" json:"agent_type,omitempty"`
+	AuthProfile   string                 `protobuf:"bytes,2,opt,name=auth_profile,json=authProfile,proto3" json:"auth_profile,omitempty"`
+	Image         string                 `protobuf:"bytes,3,opt,name=image,proto3" json:"image,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInlineModelsRequest) Reset() {
+	*x = GetInlineModelsRequest{}
+	mi := &file_brigade_v1_telegram_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInlineModelsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInlineModelsRequest) ProtoMessage() {}
+
+func (x *GetInlineModelsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_brigade_v1_telegram_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInlineModelsRequest.ProtoReflect.Descriptor instead.
+func (*GetInlineModelsRequest) Descriptor() ([]byte, []int) {
+	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetInlineModelsRequest) GetAgentType() string {
+	if x != nil {
+		return x.AgentType
+	}
+	return ""
+}
+
+func (x *GetInlineModelsRequest) GetAuthProfile() string {
+	if x != nil {
+		return x.AuthProfile
+	}
+	return ""
+}
+
+func (x *GetInlineModelsRequest) GetImage() string {
+	if x != nil {
+		return x.Image
+	}
+	return ""
+}
+
 type SendTelegramDraftRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -209,7 +337,7 @@ type SendTelegramDraftRequest struct {
 
 func (x *SendTelegramDraftRequest) Reset() {
 	*x = SendTelegramDraftRequest{}
-	mi := &file_brigade_v1_telegram_proto_msgTypes[1]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -221,7 +349,7 @@ func (x *SendTelegramDraftRequest) String() string {
 func (*SendTelegramDraftRequest) ProtoMessage() {}
 
 func (x *SendTelegramDraftRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_telegram_proto_msgTypes[1]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -234,7 +362,7 @@ func (x *SendTelegramDraftRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendTelegramDraftRequest.ProtoReflect.Descriptor instead.
 func (*SendTelegramDraftRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{1}
+	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SendTelegramDraftRequest) GetSessionId() string {
@@ -270,7 +398,7 @@ type GetTelegramBusinessPhotoRequest struct {
 
 func (x *GetTelegramBusinessPhotoRequest) Reset() {
 	*x = GetTelegramBusinessPhotoRequest{}
-	mi := &file_brigade_v1_telegram_proto_msgTypes[2]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -282,7 +410,7 @@ func (x *GetTelegramBusinessPhotoRequest) String() string {
 func (*GetTelegramBusinessPhotoRequest) ProtoMessage() {}
 
 func (x *GetTelegramBusinessPhotoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_telegram_proto_msgTypes[2]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -295,7 +423,7 @@ func (x *GetTelegramBusinessPhotoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTelegramBusinessPhotoRequest.ProtoReflect.Descriptor instead.
 func (*GetTelegramBusinessPhotoRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{2}
+	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetTelegramBusinessPhotoRequest) GetSessionId() string {
@@ -322,7 +450,7 @@ type GetTelegramBusinessPhotoResponse struct {
 
 func (x *GetTelegramBusinessPhotoResponse) Reset() {
 	*x = GetTelegramBusinessPhotoResponse{}
-	mi := &file_brigade_v1_telegram_proto_msgTypes[3]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -334,7 +462,7 @@ func (x *GetTelegramBusinessPhotoResponse) String() string {
 func (*GetTelegramBusinessPhotoResponse) ProtoMessage() {}
 
 func (x *GetTelegramBusinessPhotoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_telegram_proto_msgTypes[3]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -347,7 +475,7 @@ func (x *GetTelegramBusinessPhotoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTelegramBusinessPhotoResponse.ProtoReflect.Descriptor instead.
 func (*GetTelegramBusinessPhotoResponse) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{3}
+	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetTelegramBusinessPhotoResponse) GetData() []byte {
@@ -375,7 +503,7 @@ type ListTelegramBotsResponse struct {
 
 func (x *ListTelegramBotsResponse) Reset() {
 	*x = ListTelegramBotsResponse{}
-	mi := &file_brigade_v1_telegram_proto_msgTypes[4]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -387,7 +515,7 @@ func (x *ListTelegramBotsResponse) String() string {
 func (*ListTelegramBotsResponse) ProtoMessage() {}
 
 func (x *ListTelegramBotsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_telegram_proto_msgTypes[4]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -400,7 +528,7 @@ func (x *ListTelegramBotsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTelegramBotsResponse.ProtoReflect.Descriptor instead.
 func (*ListTelegramBotsResponse) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{4}
+	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListTelegramBotsResponse) GetBots() []*TelegramBot {
@@ -428,7 +556,7 @@ type SaveTelegramBotRequest struct {
 
 func (x *SaveTelegramBotRequest) Reset() {
 	*x = SaveTelegramBotRequest{}
-	mi := &file_brigade_v1_telegram_proto_msgTypes[5]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -440,7 +568,7 @@ func (x *SaveTelegramBotRequest) String() string {
 func (*SaveTelegramBotRequest) ProtoMessage() {}
 
 func (x *SaveTelegramBotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_telegram_proto_msgTypes[5]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -453,7 +581,7 @@ func (x *SaveTelegramBotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveTelegramBotRequest.ProtoReflect.Descriptor instead.
 func (*SaveTelegramBotRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{5}
+	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SaveTelegramBotRequest) GetBot() *TelegramBot {
@@ -479,7 +607,7 @@ type TelegramBotRequest struct {
 
 func (x *TelegramBotRequest) Reset() {
 	*x = TelegramBotRequest{}
-	mi := &file_brigade_v1_telegram_proto_msgTypes[6]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -491,7 +619,7 @@ func (x *TelegramBotRequest) String() string {
 func (*TelegramBotRequest) ProtoMessage() {}
 
 func (x *TelegramBotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_telegram_proto_msgTypes[6]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -504,7 +632,7 @@ func (x *TelegramBotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TelegramBotRequest.ProtoReflect.Descriptor instead.
 func (*TelegramBotRequest) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{6}
+	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *TelegramBotRequest) GetId() string {
@@ -524,7 +652,7 @@ type TelegramBindingLink struct {
 
 func (x *TelegramBindingLink) Reset() {
 	*x = TelegramBindingLink{}
-	mi := &file_brigade_v1_telegram_proto_msgTypes[7]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -536,7 +664,7 @@ func (x *TelegramBindingLink) String() string {
 func (*TelegramBindingLink) ProtoMessage() {}
 
 func (x *TelegramBindingLink) ProtoReflect() protoreflect.Message {
-	mi := &file_brigade_v1_telegram_proto_msgTypes[7]
+	mi := &file_brigade_v1_telegram_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -549,7 +677,7 @@ func (x *TelegramBindingLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TelegramBindingLink.ProtoReflect.Descriptor instead.
 func (*TelegramBindingLink) Descriptor() ([]byte, []int) {
-	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{7}
+	return file_brigade_v1_telegram_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TelegramBindingLink) GetUrl() string {
@@ -571,7 +699,7 @@ var File_brigade_v1_telegram_proto protoreflect.FileDescriptor
 const file_brigade_v1_telegram_proto_rawDesc = "" +
 	"\n" +
 	"\x19brigade/v1/telegram.proto\x12\n" +
-	"brigade.v1\x1a\x15brigade/v1/auth.proto\"\xa3\x05\n" +
+	"brigade.v1\x1a\x15brigade/v1/auth.proto\x1a\x18brigade/v1/session.proto\"\xdf\x05\n" +
 	"\vTelegramBot\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12\x12\n" +
@@ -591,8 +719,18 @@ const file_brigade_v1_telegram_proto_rawDesc = "" +
 	"\x12new_session_action\x18\x0e \x01(\tR\x10newSessionAction\x12-\n" +
 	"\x12business_connected\x18\x10 \x01(\bR\x11businessConnected\x12,\n" +
 	"\x12business_can_reply\x18\x11 \x01(\bR\x10businessCanReply\x121\n" +
-	"\x12send_delay_seconds\x18\x12 \x01(\rH\x00R\x10sendDelaySeconds\x88\x01\x01B\x15\n" +
-	"\x13_send_delay_secondsJ\x04\b\x0f\x10\x10R\apurpose\"\x87\x01\n" +
+	"\x12send_delay_seconds\x18\x12 \x01(\rH\x00R\x10sendDelaySeconds\x88\x01\x01\x12:\n" +
+	"\x06inline\x18\x13 \x01(\v2\".brigade.v1.TelegramInlineSettingsR\x06inlineB\x15\n" +
+	"\x13_send_delay_secondsJ\x04\b\x0f\x10\x10R\apurpose\"o\n" +
+	"\x16TelegramInlineSettings\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x19\n" +
+	"\bmodel_id\x18\x02 \x01(\tR\amodelId\x12 \n" +
+	"\vinstruction\x18\x03 \x01(\tR\vinstruction\"p\n" +
+	"\x16GetInlineModelsRequest\x12\x1d\n" +
+	"\n" +
+	"agent_type\x18\x01 \x01(\tR\tagentType\x12!\n" +
+	"\fauth_profile\x18\x02 \x01(\tR\vauthProfile\x12\x14\n" +
+	"\x05image\x18\x03 \x01(\tR\x05image\"\x87\x01\n" +
 	"\x18SendTelegramDraftRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +
@@ -618,8 +756,9 @@ const file_brigade_v1_telegram_proto_rawDesc = "" +
 	"\x13TelegramBindingLink\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1d\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\x03R\texpiresAt2\xf5\x03\n" +
-	"\x0fTelegramService\x12E\n" +
+	"expires_at\x18\x02 \x01(\x03R\texpiresAt2\xd4\x04\n" +
+	"\x0fTelegramService\x12]\n" +
+	"\x0fGetInlineModels\x12\".brigade.v1.GetInlineModelsRequest\x1a$.brigade.v1.GetSessionModelsResponse\"\x00\x12E\n" +
 	"\bListBots\x12\x11.brigade.v1.Empty\x1a$.brigade.v1.ListTelegramBotsResponse\"\x00\x12H\n" +
 	"\aSaveBot\x12\".brigade.v1.SaveTelegramBotRequest\x1a\x17.brigade.v1.TelegramBot\"\x00\x12@\n" +
 	"\tDeleteBot\x12\x1e.brigade.v1.TelegramBotRequest\x1a\x11.brigade.v1.Empty\"\x00\x12V\n" +
@@ -642,38 +781,44 @@ func file_brigade_v1_telegram_proto_rawDescGZIP() []byte {
 	return file_brigade_v1_telegram_proto_rawDescData
 }
 
-var file_brigade_v1_telegram_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_brigade_v1_telegram_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_brigade_v1_telegram_proto_goTypes = []any{
 	(*TelegramBot)(nil),                      // 0: brigade.v1.TelegramBot
-	(*SendTelegramDraftRequest)(nil),         // 1: brigade.v1.SendTelegramDraftRequest
-	(*GetTelegramBusinessPhotoRequest)(nil),  // 2: brigade.v1.GetTelegramBusinessPhotoRequest
-	(*GetTelegramBusinessPhotoResponse)(nil), // 3: brigade.v1.GetTelegramBusinessPhotoResponse
-	(*ListTelegramBotsResponse)(nil),         // 4: brigade.v1.ListTelegramBotsResponse
-	(*SaveTelegramBotRequest)(nil),           // 5: brigade.v1.SaveTelegramBotRequest
-	(*TelegramBotRequest)(nil),               // 6: brigade.v1.TelegramBotRequest
-	(*TelegramBindingLink)(nil),              // 7: brigade.v1.TelegramBindingLink
-	(*Empty)(nil),                            // 8: brigade.v1.Empty
+	(*TelegramInlineSettings)(nil),           // 1: brigade.v1.TelegramInlineSettings
+	(*GetInlineModelsRequest)(nil),           // 2: brigade.v1.GetInlineModelsRequest
+	(*SendTelegramDraftRequest)(nil),         // 3: brigade.v1.SendTelegramDraftRequest
+	(*GetTelegramBusinessPhotoRequest)(nil),  // 4: brigade.v1.GetTelegramBusinessPhotoRequest
+	(*GetTelegramBusinessPhotoResponse)(nil), // 5: brigade.v1.GetTelegramBusinessPhotoResponse
+	(*ListTelegramBotsResponse)(nil),         // 6: brigade.v1.ListTelegramBotsResponse
+	(*SaveTelegramBotRequest)(nil),           // 7: brigade.v1.SaveTelegramBotRequest
+	(*TelegramBotRequest)(nil),               // 8: brigade.v1.TelegramBotRequest
+	(*TelegramBindingLink)(nil),              // 9: brigade.v1.TelegramBindingLink
+	(*Empty)(nil),                            // 10: brigade.v1.Empty
+	(*GetSessionModelsResponse)(nil),         // 11: brigade.v1.GetSessionModelsResponse
 }
 var file_brigade_v1_telegram_proto_depIdxs = []int32{
-	0, // 0: brigade.v1.ListTelegramBotsResponse.bots:type_name -> brigade.v1.TelegramBot
-	0, // 1: brigade.v1.SaveTelegramBotRequest.bot:type_name -> brigade.v1.TelegramBot
-	8, // 2: brigade.v1.TelegramService.ListBots:input_type -> brigade.v1.Empty
-	5, // 3: brigade.v1.TelegramService.SaveBot:input_type -> brigade.v1.SaveTelegramBotRequest
-	6, // 4: brigade.v1.TelegramService.DeleteBot:input_type -> brigade.v1.TelegramBotRequest
-	6, // 5: brigade.v1.TelegramService.CreateBindingLink:input_type -> brigade.v1.TelegramBotRequest
-	1, // 6: brigade.v1.TelegramService.SendDraft:input_type -> brigade.v1.SendTelegramDraftRequest
-	2, // 7: brigade.v1.TelegramService.GetBusinessPhoto:input_type -> brigade.v1.GetTelegramBusinessPhotoRequest
-	4, // 8: brigade.v1.TelegramService.ListBots:output_type -> brigade.v1.ListTelegramBotsResponse
-	0, // 9: brigade.v1.TelegramService.SaveBot:output_type -> brigade.v1.TelegramBot
-	8, // 10: brigade.v1.TelegramService.DeleteBot:output_type -> brigade.v1.Empty
-	7, // 11: brigade.v1.TelegramService.CreateBindingLink:output_type -> brigade.v1.TelegramBindingLink
-	8, // 12: brigade.v1.TelegramService.SendDraft:output_type -> brigade.v1.Empty
-	3, // 13: brigade.v1.TelegramService.GetBusinessPhoto:output_type -> brigade.v1.GetTelegramBusinessPhotoResponse
-	8, // [8:14] is the sub-list for method output_type
-	2, // [2:8] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1,  // 0: brigade.v1.TelegramBot.inline:type_name -> brigade.v1.TelegramInlineSettings
+	0,  // 1: brigade.v1.ListTelegramBotsResponse.bots:type_name -> brigade.v1.TelegramBot
+	0,  // 2: brigade.v1.SaveTelegramBotRequest.bot:type_name -> brigade.v1.TelegramBot
+	2,  // 3: brigade.v1.TelegramService.GetInlineModels:input_type -> brigade.v1.GetInlineModelsRequest
+	10, // 4: brigade.v1.TelegramService.ListBots:input_type -> brigade.v1.Empty
+	7,  // 5: brigade.v1.TelegramService.SaveBot:input_type -> brigade.v1.SaveTelegramBotRequest
+	8,  // 6: brigade.v1.TelegramService.DeleteBot:input_type -> brigade.v1.TelegramBotRequest
+	8,  // 7: brigade.v1.TelegramService.CreateBindingLink:input_type -> brigade.v1.TelegramBotRequest
+	3,  // 8: brigade.v1.TelegramService.SendDraft:input_type -> brigade.v1.SendTelegramDraftRequest
+	4,  // 9: brigade.v1.TelegramService.GetBusinessPhoto:input_type -> brigade.v1.GetTelegramBusinessPhotoRequest
+	11, // 10: brigade.v1.TelegramService.GetInlineModels:output_type -> brigade.v1.GetSessionModelsResponse
+	6,  // 11: brigade.v1.TelegramService.ListBots:output_type -> brigade.v1.ListTelegramBotsResponse
+	0,  // 12: brigade.v1.TelegramService.SaveBot:output_type -> brigade.v1.TelegramBot
+	10, // 13: brigade.v1.TelegramService.DeleteBot:output_type -> brigade.v1.Empty
+	9,  // 14: brigade.v1.TelegramService.CreateBindingLink:output_type -> brigade.v1.TelegramBindingLink
+	10, // 15: brigade.v1.TelegramService.SendDraft:output_type -> brigade.v1.Empty
+	5,  // 16: brigade.v1.TelegramService.GetBusinessPhoto:output_type -> brigade.v1.GetTelegramBusinessPhotoResponse
+	10, // [10:17] is the sub-list for method output_type
+	3,  // [3:10] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_brigade_v1_telegram_proto_init() }
@@ -682,6 +827,7 @@ func file_brigade_v1_telegram_proto_init() {
 		return
 	}
 	file_brigade_v1_auth_proto_init()
+	file_brigade_v1_session_proto_init()
 	file_brigade_v1_telegram_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -689,7 +835,7 @@ func file_brigade_v1_telegram_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_brigade_v1_telegram_proto_rawDesc), len(file_brigade_v1_telegram_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

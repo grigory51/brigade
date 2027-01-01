@@ -116,12 +116,6 @@ func (s *Store) RunningSessionRuns(ctx context.Context) ([]SessionRun, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) CountRunningSessionRuns(ctx context.Context) (int, error) {
-	var count int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM session_runs WHERE status = 'running'`).Scan(&count)
-	return count, err
-}
-
 func (s *Store) scanSessionRun(row *sql.Row) (SessionRun, error) {
 	run, err := scanSessionRun(row)
 	if errors.Is(err, sql.ErrNoRows) {

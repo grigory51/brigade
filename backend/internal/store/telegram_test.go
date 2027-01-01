@@ -16,12 +16,13 @@ func TestTelegramStore(t *testing.T) {
 		Username: "brigade_bot", Name: "Brigade", AgentType: "codex",
 		AuthProfile: "chatgpt", McpServers: []string{"mcp-1", "mcp-2"}, CreatedAt: time.Now(),
 		SendDelaySeconds: 10,
+		Inline:           TelegramInlineSettings{Enabled: true, ModelID: "test-model", Instruction: "Ответь кратко."},
 	}
 	if err := st.SaveTelegramBot(ctx, bot); err != nil {
 		t.Fatalf("SaveTelegramBot: %v", err)
 	}
 	got, err := st.GetTelegramBot(ctx, bot.ID)
-	if err != nil || got.Token != bot.Token || len(got.McpServers) != 2 || got.SendDelaySeconds != 10 {
+	if err != nil || got.Token != bot.Token || len(got.McpServers) != 2 || got.SendDelaySeconds != 10 || got.Inline != bot.Inline {
 		t.Fatalf("GetTelegramBot: %+v, %v", got, err)
 	}
 	if got.SessionMode != TelegramSessionThreads || got.NewSessionAction != TelegramNewSessionArchive {
@@ -93,5 +94,43 @@ func TestTelegramStore(t *testing.T) {
 	}
 	if _, err := st.TelegramConversation(ctx, bot.ID, "chat", -100, 9); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("conversation must cascade with bot: %v", err)
+	}
+}
+
+func TestTelegramInlineSettings(t *testing.T) {
+	ctx := t.Context()
+	st := openTestStore(t)
+	_, err := st.DB().ExecContext(ctx, `INSERT INTO telegram_bots
+		(id, user_id, token, telegram_id, username, name, agent_type, created_at, updated_at)
+		VALUES ('bot', 'u1', 'token', 42, 'bot', 'Bot', 'codex', 0, 0)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bot, err := st.GetTelegramBot(ctx, "bot")
+	if err != nil || bot.Inline != (TelegramInlineSettings{}) {
+		t.Fatalf("legacy inline defaults: %+v, %v", bot.Inline, err)
+	}
+	want := TelegramInlineSettings{Enabled: true, ModelID: "model", Instruction: "Кратко.\nПо-русски."}
+	bot.Inline = want
+	if err := st.SaveTelegramBot(ctx, bot); err != nil {
+		t.Fatal(err)
+	}
+	bot.Inline = TelegramInlineSettings{}
+	bot.PreserveInline = true
+	bot.SendDelaySeconds = 10
+	if err := st.SaveTelegramBot(ctx, bot); err != nil {
+		t.Fatal(err)
+	}
+	bots, err := st.ListTelegramBots(ctx, bot.UserID)
+	if err != nil || len(bots) != 1 || bots[0].Inline != want || bots[0].SendDelaySeconds != 10 {
+		t.Fatalf("legacy update: %+v, %v", bots, err)
+	}
+	bot.PreserveInline = false
+	if err := st.SaveTelegramBot(ctx, bot); err != nil {
+		t.Fatal(err)
+	}
+	bots, err = st.ListAllTelegramBots(ctx)
+	if err != nil || len(bots) != 1 || bots[0].Inline != (TelegramInlineSettings{}) {
+		t.Fatalf("explicit inline reset: %+v, %v", bots, err)
 	}
 }

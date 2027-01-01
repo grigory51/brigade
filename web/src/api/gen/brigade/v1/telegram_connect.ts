@@ -3,9 +3,10 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { Empty } from "./auth_pb.js";
-import { GetTelegramBusinessPhotoRequest, GetTelegramBusinessPhotoResponse, ListTelegramBotsResponse, SaveTelegramBotRequest, SendTelegramDraftRequest, TelegramBindingLink, TelegramBot, TelegramBotRequest } from "./telegram_pb.js";
+import { GetInlineModelsRequest, GetTelegramBusinessPhotoRequest, GetTelegramBusinessPhotoResponse, ListTelegramBotsResponse, SaveTelegramBotRequest, SendTelegramDraftRequest, TelegramBindingLink, TelegramBot, TelegramBotRequest } from "./telegram_pb.js";
+import { GetSessionModelsResponse } from "./session_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
+import { Empty } from "./auth_pb.js";
 
 /**
  * @generated from service brigade.v1.TelegramService
@@ -13,6 +14,15 @@ import { MethodKind } from "@bufbuild/protobuf";
 export const TelegramService = {
   typeName: "brigade.v1.TelegramService",
   methods: {
+    /**
+     * @generated from rpc brigade.v1.TelegramService.GetInlineModels
+     */
+    getInlineModels: {
+      name: "GetInlineModels",
+      I: GetInlineModelsRequest,
+      O: GetSessionModelsResponse,
+      kind: MethodKind.Unary,
+    },
     /**
      * @generated from rpc brigade.v1.TelegramService.ListBots
      */

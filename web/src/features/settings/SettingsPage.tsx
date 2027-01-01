@@ -53,7 +53,7 @@ import { EnvironmentSection } from "./EnvironmentSection";
 import { DesktopEnvironmentsSection } from "./DesktopEnvironmentsSection";
 import { McpSection } from "./McpSection";
 import { PluginSection } from "./PluginSection";
-import { TelegramSection } from "./TelegramSection";
+import { TelegramSection } from "./TelegramSection/TelegramSection";
 import { ResponseProfilesSection } from "./ResponseProfilesSection";
 import {
   Badge,

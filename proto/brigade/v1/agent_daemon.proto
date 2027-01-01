@@ -23,6 +23,10 @@ import "brigade/v1/browser.proto";
 // preview-env) НЕ в окружении контейнера, а приходят в Configure — демон кладёт их только
 // в env дочернего процесса адаптера, поэтому `/ws/shell` (docker exec) их не видит.
 service AgentDaemonService {
+  // Независимый ACP-процесс на время RPC, без durable-журнала и session/load.
+  rpc RunOneShot(DaemonOneShotRequest) returns (DaemonOneShotResponse) {}
+  // Отмена процесса без разрыва RPC: результат может содержать ротированный credential.
+  rpc CancelOneShot(DaemonCancelOneShotRequest) returns (Empty) {}
   rpc BrowserInteract(BrowserRequest) returns (BrowserResponse) {}
   rpc GetBrowserDebug(Empty) returns (BrowserDebugResponse) {}
   // Configure (пере)поднимает адаптер: секреты в env адаптера, resume_session_id непуст →
@@ -111,6 +115,31 @@ message DaemonTerminalResizeRequest {
 message DaemonWriteFileRequest {
   string path = 1;      // относительно cwd агента (напр. uploads/<имя>)
   bytes content = 2;
+}
+
+message DaemonOneShotRequest {
+  string adapter_command = 1;
+  string system_prompt = 2;
+  string model_id = 3;
+  string prompt = 4;
+  bool models_only = 5;
+  string oauth_token = 6;
+  string codex_api_key = 7;
+  bytes codex_auth_json = 8;
+  string run_id = 9;
+}
+
+message DaemonCancelOneShotRequest {
+  string run_id = 1;
+}
+
+message DaemonOneShotResponse {
+  string text = 1;
+  bytes config_options_json = 2;
+  bytes rotated_codex_auth_json = 3;
+  // При ротации credential возвращается и при неуспешном завершении процесса.
+  string failure = 4;
+  bool discard_runtime = 5;
 }
 
 message DaemonConfigureRequest {

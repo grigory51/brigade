@@ -89,6 +89,10 @@ type Options struct {
 	// Docker-среда уже изолирована снаружи, поэтому повторные подтверждения внутри неё
 	// не нужны по умолчанию. Опция остаётся видимой и может быть изменена пользователем.
 	DefaultFullAccess bool
+	// OneShot ограничивает клиент одним текстовым запросом без истории, разрешений
+	// и файловых callbacks. Локальный процесс получает только заданное окружение
+	// и завершается вместе с контекстом вызова.
+	OneShot bool
 }
 
 // Client управляет одной ACP-сессией: владеет subprocess'ом adapter'а, реализует
@@ -204,6 +208,9 @@ var _ acpsdk.Client = (*Client)(nil)
 // opts.SpawnProc), устанавливает ACP-соединение, выполняет Initialize и заводит сессию.
 // Возвращает готовый к Prompt клиент. При ошибке процесс завершается.
 func New(ctx context.Context, opts Options) (*Client, error) {
+	if opts.OneShot && (opts.ResumeSessionID != "" || opts.DefaultFullAccess || len(opts.McpServers) != 0 || len(opts.PluginDirs) != 0) {
+		return nil, errors.New("acp: incompatible one-shot options")
+	}
 	if opts.StrictResume && opts.ResumeSessionID == "" {
 		return nil, errors.New("acp: strict resume requires a native session ID")
 	}
@@ -216,7 +223,7 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 	if opts.SpawnProc != nil {
 		proc, err = opts.SpawnProc(ctx)
 	} else {
-		proc, err = spawnLocalProc(opts)
+		proc, err = spawnLocalProc(ctx, opts)
 	}
 	if err != nil {
 		return nil, err
@@ -301,7 +308,7 @@ func (c *Client) handshake(ctx context.Context) error {
 	initResp, err := c.conn.Initialize(ctx, acpsdk.InitializeRequest{
 		ProtocolVersion: acpsdk.ProtocolVersionNumber,
 		ClientCapabilities: acpsdk.ClientCapabilities{
-			Fs: acpsdk.FileSystemCapabilities{ReadTextFile: true, WriteTextFile: true},
+			Fs: acpsdk.FileSystemCapabilities{ReadTextFile: !c.opts.OneShot, WriteTextFile: !c.opts.OneShot},
 		},
 	})
 	if err != nil {
@@ -826,6 +833,9 @@ func (c *Client) emit(evt agui.Event) {
 // проекцию Messages пустой. В docker-режиме те же события уже полностью хранятся в
 // eventlog, поэтому отдельный лимит здесь не сокращал фактическое потребление памяти.
 func (c *Client) appendHistoryLocked(evt agui.Event) {
+	if c.opts.OneShot {
+		return
+	}
 	c.history = append(c.history, evt)
 }
 
@@ -1015,24 +1025,36 @@ func (c *Client) prompt(ctx context.Context, text string, onTurnStart func(), re
 // Интерактивные запросы разрешений отклоняются: ожидается только текст. Сборщик действует под
 // turn-барьером и не меняет постоянную привязку журнала демона или web-чата.
 func (c *Client) Summarize(ctx context.Context, prompt string) (string, error) {
+	text, _, err := c.PromptText(ctx, prompt)
+	return text, err
+}
+
+// PromptText собирает только текст текущего turn без обращения к истории сессии.
+func (c *Client) PromptText(ctx context.Context, prompt string) (text, stopReason string, err error) {
 	var mu sync.Mutex
 	var buf strings.Builder
 	sink := func(evt agui.Event) error {
-		if evt.Type == agui.EventTextMessageContent {
-			mu.Lock()
+		mu.Lock()
+		defer mu.Unlock()
+		switch evt.Type {
+		case agui.EventTextMessageStart:
+			if c.opts.OneShot && buf.Len() > 0 {
+				buf.WriteString("\n\n")
+			}
+		case agui.EventTextMessageContent:
 			buf.WriteString(evt.Delta)
-			mu.Unlock()
 		}
 		return nil
 	}
 	denyPermission := func(context.Context, agui.PermissionRequest) (string, error) { return "", nil }
 	// Через внутренний prompt(), а не Prompt: recap-архивации не должен слать push-уведомление.
-	if _, err := c.prompt(ctx, prompt, nil, denyPermission, sink); err != nil {
-		return "", err
+	stopReason, err = c.prompt(ctx, prompt, nil, denyPermission, sink)
+	if err != nil {
+		return "", "", err
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	return strings.TrimSpace(buf.String()), nil
+	return strings.TrimSpace(buf.String()), stopReason, nil
 }
 
 // Cancel просит агента отменить текущий turn — отправляет протокольное уведомление
@@ -1086,14 +1108,14 @@ func (c *Client) close(preserveSession bool) error {
 	}
 
 	c.closeOnce.Do(func() {
-		if !preserveSession {
+		if !preserveSession && !c.opts.OneShot {
 			defer browser.Close(c.opts.BrigadeSessionID)
 		}
 		// 1. Просим агента штатно закрыть сессию, если он умеет session/close. Короткий
 		//    таймаут: это вежливая попытка, неуспех не критичен (дальше закрываем stdin).
 		if !preserveSession && c.agentCaps.SessionCapabilities.Close != nil && c.sessionID != "" {
 			ctx, cancel := context.WithTimeout(context.Background(), gracefulCloseTimeout/2)
-			if _, err := c.conn.CloseSession(ctx, acpsdk.CloseSessionRequest{SessionId: c.sessionID}); err != nil {
+			if _, err := c.conn.CloseSession(ctx, acpsdk.CloseSessionRequest{SessionId: c.sessionID}); err != nil && !c.opts.OneShot {
 				log.Printf("acp: close session %s: %v", c.sessionID, err)
 			}
 			cancel()

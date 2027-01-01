@@ -50,6 +50,12 @@ type Config struct {
 	// контейнер на сессию, docker-CLI — общий на пользователя). Не задано (0) → дефолт
 	// 16; отрицательное значение отключает лимит. Применяется только в docker-режиме.
 	MaxContainers int `koanf:"max_containers"`
+	Shadow        struct {
+		Runtime struct {
+			IdleTimeout       time.Duration `koanf:"idle_timeout"`
+			MaxConcurrentRuns int           `koanf:"max_concurrent_runs"`
+		} `koanf:"runtime"`
+	} `koanf:"shadow"`
 
 	// ClaudeHomeDir — базовый каталог на хосте для персональных ~/.claude
 	// пользователей (docker-режим). brigade создаёт подкаталог <ClaudeHomeDir>/<userID>
@@ -255,6 +261,15 @@ func (c *Config) Validate() error {
 	// без лимита).
 	if c.MaxContainers == 0 {
 		c.MaxContainers = 16
+	}
+	if c.Shadow.Runtime.IdleTimeout < 0 || c.Shadow.Runtime.MaxConcurrentRuns < 0 {
+		return fmt.Errorf("config: shadow.runtime: idle_timeout и max_concurrent_runs не могут быть отрицательными")
+	}
+	if c.Shadow.Runtime.IdleTimeout == 0 {
+		c.Shadow.Runtime.IdleTimeout = 30 * time.Minute
+	}
+	if c.Shadow.Runtime.MaxConcurrentRuns == 0 {
+		c.Shadow.Runtime.MaxConcurrentRuns = 4
 	}
 	// Квота образов: как и лимит контейнеров, 0 — дефолт, отрицательное — без ограничения
 	// (agentimage трактует <= 0 как «не проверять»).

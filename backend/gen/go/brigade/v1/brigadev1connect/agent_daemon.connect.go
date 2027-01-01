@@ -33,6 +33,12 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// AgentDaemonServiceRunOneShotProcedure is the fully-qualified name of the AgentDaemonService's
+	// RunOneShot RPC.
+	AgentDaemonServiceRunOneShotProcedure = "/brigade.v1.AgentDaemonService/RunOneShot"
+	// AgentDaemonServiceCancelOneShotProcedure is the fully-qualified name of the AgentDaemonService's
+	// CancelOneShot RPC.
+	AgentDaemonServiceCancelOneShotProcedure = "/brigade.v1.AgentDaemonService/CancelOneShot"
 	// AgentDaemonServiceBrowserInteractProcedure is the fully-qualified name of the
 	// AgentDaemonService's BrowserInteract RPC.
 	AgentDaemonServiceBrowserInteractProcedure = "/brigade.v1.AgentDaemonService/BrowserInteract"
@@ -97,6 +103,10 @@ const (
 
 // AgentDaemonServiceClient is a client for the brigade.v1.AgentDaemonService service.
 type AgentDaemonServiceClient interface {
+	// Независимый ACP-процесс на время RPC, без durable-журнала и session/load.
+	RunOneShot(context.Context, *connect.Request[v1.DaemonOneShotRequest]) (*connect.Response[v1.DaemonOneShotResponse], error)
+	// Отмена процесса без разрыва RPC: результат может содержать ротированный credential.
+	CancelOneShot(context.Context, *connect.Request[v1.DaemonCancelOneShotRequest]) (*connect.Response[v1.Empty], error)
 	BrowserInteract(context.Context, *connect.Request[v1.BrowserRequest]) (*connect.Response[v1.BrowserResponse], error)
 	GetBrowserDebug(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.BrowserDebugResponse], error)
 	// Configure (пере)поднимает адаптер: секреты в env адаптера, resume_session_id непуст →
@@ -158,6 +168,18 @@ func NewAgentDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, 
 	baseURL = strings.TrimRight(baseURL, "/")
 	agentDaemonServiceMethods := v1.File_brigade_v1_agent_daemon_proto.Services().ByName("AgentDaemonService").Methods()
 	return &agentDaemonServiceClient{
+		runOneShot: connect.NewClient[v1.DaemonOneShotRequest, v1.DaemonOneShotResponse](
+			httpClient,
+			baseURL+AgentDaemonServiceRunOneShotProcedure,
+			connect.WithSchema(agentDaemonServiceMethods.ByName("RunOneShot")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelOneShot: connect.NewClient[v1.DaemonCancelOneShotRequest, v1.Empty](
+			httpClient,
+			baseURL+AgentDaemonServiceCancelOneShotProcedure,
+			connect.WithSchema(agentDaemonServiceMethods.ByName("CancelOneShot")),
+			connect.WithClientOptions(opts...),
+		),
 		browserInteract: connect.NewClient[v1.BrowserRequest, v1.BrowserResponse](
 			httpClient,
 			baseURL+AgentDaemonServiceBrowserInteractProcedure,
@@ -283,6 +305,8 @@ func NewAgentDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, 
 
 // agentDaemonServiceClient implements AgentDaemonServiceClient.
 type agentDaemonServiceClient struct {
+	runOneShot        *connect.Client[v1.DaemonOneShotRequest, v1.DaemonOneShotResponse]
+	cancelOneShot     *connect.Client[v1.DaemonCancelOneShotRequest, v1.Empty]
 	browserInteract   *connect.Client[v1.BrowserRequest, v1.BrowserResponse]
 	getBrowserDebug   *connect.Client[v1.Empty, v1.BrowserDebugResponse]
 	configure         *connect.Client[v1.DaemonConfigureRequest, v1.DaemonConfigureResponse]
@@ -303,6 +327,16 @@ type agentDaemonServiceClient struct {
 	terminalInput     *connect.Client[v1.DaemonTerminalInputRequest, v1.Empty]
 	terminalResize    *connect.Client[v1.DaemonTerminalResizeRequest, v1.Empty]
 	pluginMCP         *connect.Client[v1.DaemonPluginMCPRequest, v1.DaemonPayloadResponse]
+}
+
+// RunOneShot calls brigade.v1.AgentDaemonService.RunOneShot.
+func (c *agentDaemonServiceClient) RunOneShot(ctx context.Context, req *connect.Request[v1.DaemonOneShotRequest]) (*connect.Response[v1.DaemonOneShotResponse], error) {
+	return c.runOneShot.CallUnary(ctx, req)
+}
+
+// CancelOneShot calls brigade.v1.AgentDaemonService.CancelOneShot.
+func (c *agentDaemonServiceClient) CancelOneShot(ctx context.Context, req *connect.Request[v1.DaemonCancelOneShotRequest]) (*connect.Response[v1.Empty], error) {
+	return c.cancelOneShot.CallUnary(ctx, req)
 }
 
 // BrowserInteract calls brigade.v1.AgentDaemonService.BrowserInteract.
@@ -407,6 +441,10 @@ func (c *agentDaemonServiceClient) PluginMCP(ctx context.Context, req *connect.R
 
 // AgentDaemonServiceHandler is an implementation of the brigade.v1.AgentDaemonService service.
 type AgentDaemonServiceHandler interface {
+	// Независимый ACP-процесс на время RPC, без durable-журнала и session/load.
+	RunOneShot(context.Context, *connect.Request[v1.DaemonOneShotRequest]) (*connect.Response[v1.DaemonOneShotResponse], error)
+	// Отмена процесса без разрыва RPC: результат может содержать ротированный credential.
+	CancelOneShot(context.Context, *connect.Request[v1.DaemonCancelOneShotRequest]) (*connect.Response[v1.Empty], error)
 	BrowserInteract(context.Context, *connect.Request[v1.BrowserRequest]) (*connect.Response[v1.BrowserResponse], error)
 	GetBrowserDebug(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.BrowserDebugResponse], error)
 	// Configure (пере)поднимает адаптер: секреты в env адаптера, resume_session_id непуст →
@@ -464,6 +502,18 @@ type AgentDaemonServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewAgentDaemonServiceHandler(svc AgentDaemonServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	agentDaemonServiceMethods := v1.File_brigade_v1_agent_daemon_proto.Services().ByName("AgentDaemonService").Methods()
+	agentDaemonServiceRunOneShotHandler := connect.NewUnaryHandler(
+		AgentDaemonServiceRunOneShotProcedure,
+		svc.RunOneShot,
+		connect.WithSchema(agentDaemonServiceMethods.ByName("RunOneShot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentDaemonServiceCancelOneShotHandler := connect.NewUnaryHandler(
+		AgentDaemonServiceCancelOneShotProcedure,
+		svc.CancelOneShot,
+		connect.WithSchema(agentDaemonServiceMethods.ByName("CancelOneShot")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentDaemonServiceBrowserInteractHandler := connect.NewUnaryHandler(
 		AgentDaemonServiceBrowserInteractProcedure,
 		svc.BrowserInteract,
@@ -586,6 +636,10 @@ func NewAgentDaemonServiceHandler(svc AgentDaemonServiceHandler, opts ...connect
 	)
 	return "/brigade.v1.AgentDaemonService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case AgentDaemonServiceRunOneShotProcedure:
+			agentDaemonServiceRunOneShotHandler.ServeHTTP(w, r)
+		case AgentDaemonServiceCancelOneShotProcedure:
+			agentDaemonServiceCancelOneShotHandler.ServeHTTP(w, r)
 		case AgentDaemonServiceBrowserInteractProcedure:
 			agentDaemonServiceBrowserInteractHandler.ServeHTTP(w, r)
 		case AgentDaemonServiceGetBrowserDebugProcedure:
@@ -634,6 +688,14 @@ func NewAgentDaemonServiceHandler(svc AgentDaemonServiceHandler, opts ...connect
 
 // UnimplementedAgentDaemonServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAgentDaemonServiceHandler struct{}
+
+func (UnimplementedAgentDaemonServiceHandler) RunOneShot(context.Context, *connect.Request[v1.DaemonOneShotRequest]) (*connect.Response[v1.DaemonOneShotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("brigade.v1.AgentDaemonService.RunOneShot is not implemented"))
+}
+
+func (UnimplementedAgentDaemonServiceHandler) CancelOneShot(context.Context, *connect.Request[v1.DaemonCancelOneShotRequest]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("brigade.v1.AgentDaemonService.CancelOneShot is not implemented"))
+}
 
 func (UnimplementedAgentDaemonServiceHandler) BrowserInteract(context.Context, *connect.Request[v1.BrowserRequest]) (*connect.Response[v1.BrowserResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("brigade.v1.AgentDaemonService.BrowserInteract is not implemented"))

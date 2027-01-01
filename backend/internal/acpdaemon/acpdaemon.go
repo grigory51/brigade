@@ -54,6 +54,10 @@ type Daemon struct {
 	perms     *permStore
 	terminals *terminalMgr // pty-терминалы (вспом. шелл, CLI-агент)
 
+	// Отмена одноразового процесса не должна ждать Configure основной сессии.
+	oneShotMu      sync.Mutex
+	oneShotCancels map[string]context.CancelFunc
+
 	mu     sync.Mutex
 	client *acp.Client // nil до Configure
 	unbind func()
@@ -468,6 +472,12 @@ func (t tokenInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 		if err := t.check(req.Header()); err != nil {
 			return nil, err
+		}
+		if t.verifier != nil {
+			switch req.Spec().Procedure {
+			case brigadev1connect.AgentDaemonServiceRunOneShotProcedure, brigadev1connect.AgentDaemonServiceCancelOneShotProcedure:
+				ctx = context.WithValue(ctx, oneShotAudience{}, t.sessionID)
+			}
 		}
 		return next(ctx, req)
 	}

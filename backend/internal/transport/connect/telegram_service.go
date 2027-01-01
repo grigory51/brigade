@@ -3,6 +3,9 @@ package connectsvc
 import (
 	"context"
 	"errors"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 
@@ -35,28 +38,28 @@ func (s *TelegramService) ListBots(ctx context.Context, _ *connect.Request[v1.Em
 	return connect.NewResponse(&v1.ListTelegramBotsResponse{Bots: out, Mode: s.telegram.Mode()}), nil
 }
 
+func (s *TelegramService) GetInlineModels(ctx context.Context, req *connect.Request[v1.GetInlineModelsRequest]) (*connect.Response[v1.GetSessionModelsResponse], error) {
+	userID, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options, err := s.telegram.InlineModels(ctx, userID, req.Msg.AgentType, req.Msg.AuthProfile, req.Msg.Image)
+	if err != nil {
+		return nil, sessionError(err)
+	}
+	return modelChoices(configOptionsToProto(options)), nil
+}
+
 func (s *TelegramService) SaveBot(ctx context.Context, req *connect.Request[v1.SaveTelegramBotRequest]) (*connect.Response[v1.TelegramBot], error) {
 	userID, err := requireUser(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if req.Msg.Bot == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("telegram bot required"))
+	bot, err := telegramBotFromProto(req.Msg)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	in := req.Msg.Bot
-	sendDelay := int32(-1)
-	if in.SendDelaySeconds != nil {
-		if *in.SendDelaySeconds != 0 && *in.SendDelaySeconds != 5 && *in.SendDelaySeconds != 10 {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("telegram: invalid send delay"))
-		}
-		sendDelay = int32(*in.SendDelaySeconds)
-	}
-	saved, err := s.telegram.Save(ctx, userID, store.TelegramBot{
-		ID: in.Id, Token: req.Msg.Token, AgentType: in.AgentType, AuthProfile: in.AuthProfile,
-		Image: in.Image, McpServers: in.McpServerIds,
-		SessionMode: store.TelegramSessionMode(in.SessionMode), NewSessionAction: store.TelegramNewSessionAction(in.NewSessionAction),
-		SendDelaySeconds: sendDelay,
-	})
+	saved, err := s.telegram.Save(ctx, userID, bot)
 	if err != nil {
 		code := connect.CodeInvalidArgument
 		if errors.Is(err, store.ErrNotFound) {
@@ -113,6 +116,40 @@ func (s *TelegramService) CreateBindingLink(ctx context.Context, req *connect.Re
 	return connect.NewResponse(&v1.TelegramBindingLink{Url: url, ExpiresAt: expires.Unix()}), nil
 }
 
+func telegramBotFromProto(req *v1.SaveTelegramBotRequest) (store.TelegramBot, error) {
+	in := req.Bot
+	if in == nil {
+		return store.TelegramBot{}, errors.New("telegram bot required")
+	}
+	bot := store.TelegramBot{
+		ID: in.Id, Token: req.Token, AgentType: in.AgentType, AuthProfile: in.AuthProfile,
+		Image: in.Image, McpServers: in.McpServerIds,
+		SessionMode: store.TelegramSessionMode(in.SessionMode), NewSessionAction: store.TelegramNewSessionAction(in.NewSessionAction),
+		SendDelaySeconds: -1,
+		PreserveInline:   in.Inline == nil,
+	}
+	if in.SendDelaySeconds != nil {
+		if *in.SendDelaySeconds != 0 && *in.SendDelaySeconds != 5 && *in.SendDelaySeconds != 10 {
+			return store.TelegramBot{}, errors.New("telegram: invalid send delay")
+		}
+		bot.SendDelaySeconds = int32(*in.SendDelaySeconds)
+	}
+	if inline := in.Inline; inline != nil {
+		bot.Inline = store.TelegramInlineSettings{
+			Enabled:     inline.Enabled,
+			ModelID:     strings.TrimSpace(inline.ModelId),
+			Instruction: strings.TrimSpace(inline.Instruction),
+		}
+		if len(bot.Inline.ModelID) > 128 || strings.ContainsFunc(bot.Inline.ModelID, unicode.IsControl) {
+			return store.TelegramBot{}, errors.New("telegram: ID модели Inline должен быть не длиннее 128 байт и без управляющих символов")
+		}
+		if utf8.RuneCountInString(bot.Inline.Instruction) > 2000 {
+			return store.TelegramBot{}, errors.New("telegram: инструкция Inline должна содержать не более 2000 символов")
+		}
+	}
+	return bot, nil
+}
+
 func telegramBotToProto(bot store.TelegramBot) *v1.TelegramBot {
 	delay := uint32(bot.SendDelaySeconds)
 	return &v1.TelegramBot{
@@ -125,5 +162,8 @@ func telegramBotToProto(bot store.TelegramBot) *v1.TelegramBot {
 		BusinessConnected: bot.BusinessEnabled && bot.OwnerTelegramID != 0 && bot.BusinessOwnerID == bot.OwnerTelegramID,
 		BusinessCanReply:  bot.BusinessEnabled && bot.BusinessCanReply && bot.OwnerTelegramID != 0 && bot.BusinessOwnerID == bot.OwnerTelegramID,
 		SendDelaySeconds:  &delay,
+		Inline: &v1.TelegramInlineSettings{
+			Enabled: bot.Inline.Enabled, ModelId: bot.Inline.ModelID, Instruction: bot.Inline.Instruction,
+		},
 	}
 }

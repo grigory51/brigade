@@ -10,7 +10,7 @@ import {
 import type { AgentConnection } from "@/api/gen/brigade/v1/agent_pb";
 import type { AgentImagesSettings } from "@/api/gen/brigade/v1/auth_pb";
 import type { McpServer } from "@/api/gen/brigade/v1/mcp_pb";
-import type { TelegramBot } from "@/api/gen/brigade/v1/telegram_pb";
+import type { TelegramBot, TelegramInlineSettings } from "@/api/gen/brigade/v1/telegram_pb";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -31,30 +31,31 @@ import {
   SectionHeader,
   Toggle,
   errorText,
-} from "./ui";
+} from "../ui";
+import { TelegramInlineForm } from "./components/TelegramInlineForm/TelegramInlineForm";
 
 const BASE_IMAGE = "__base__";
 
 type Draft = {
   id: string;
-  agentType: string;
-  authProfile: string;
+  connectionId: string;
   image: string;
   mcpServerIds: string[];
   sessionMode: "threads" | "chat";
   newSessionAction: "archive" | "delete";
   sendDelaySeconds: number;
+  inline: Pick<TelegramInlineSettings, "enabled" | "modelId" | "instruction">;
 };
 
 const emptyDraft = (): Draft => ({
   id: "",
-  agentType: "",
-  authProfile: "",
+  connectionId: "",
   image: "",
   mcpServerIds: [],
   sessionMode: "threads",
   newSessionAction: "archive",
   sendDelaySeconds: 5,
+  inline: { enabled: false, modelId: "", instruction: "" },
 });
 
 export function TelegramSection({
@@ -103,38 +104,37 @@ export function TelegramSection({
   );
 
   useEffect(() => {
-    if (!bots) return;
+    if (!bots || !connections) return;
     const bot = selectedId === "new"
       ? undefined
       : bots.find((item) => item.id === selectedId) ?? bots[0];
     if (!bot) {
-      setDraft(emptyDraft());
+      setDraft({ ...emptyDraft(), connectionId: connections[0]?.id ?? "" });
       setToken("");
       setBindingURL("");
       return;
     }
     if (!selectedId) onSelect(bot.id);
+    // У старых ботов authProfile содержал профиль авторизации вместо ID подключения.
+    const connection = connections.find((item) => item.id === bot.authProfile)
+      ?? connections.find((item) => item.agentType === bot.agentType && item.authProfile === bot.authProfile);
     setDraft({
       id: bot.id,
-      agentType: bot.agentType,
-      authProfile: bot.authProfile,
+      connectionId: connection?.id ?? "",
       image: bot.image,
       mcpServerIds: bot.mcpServerIds,
       sessionMode: bot.sessionMode === "chat" ? "chat" : "threads",
       newSessionAction: bot.newSessionAction === "delete" ? "delete" : "archive",
       sendDelaySeconds: bot.sendDelaySeconds ?? 5,
+      inline: {
+        enabled: bot.inline?.enabled ?? false,
+        modelId: bot.inline?.modelId ?? "",
+        instruction: bot.inline?.instruction ?? "",
+      },
     });
     setToken("");
     setBindingURL("");
-  }, [bots, selectedId, onSelect]);
-
-  useEffect(() => {
-    if (!connections?.length || connections.some((connection) => connection.id === draft.authProfile)) return;
-    const connection = connections.find((item) =>
-      item.agentType === draft.agentType && item.authProfile === draft.authProfile,
-    ) ?? connections[0];
-    setDraft((current) => ({ ...current, agentType: connection.agentType, authProfile: connection.id }));
-  }, [connections, draft.agentType, draft.authProfile]);
+  }, [bots, connections, selectedId, onSelect]);
 
   useEffect(() => {
     if (!bindingURL || selected?.ownerConnected) return;
@@ -148,21 +148,28 @@ export function TelegramSection({
 
   if (!bots || connections === null) return <Loading />;
 
+  const connection = connections.find((item) => item.id === draft.connectionId);
   const patch = (next: Partial<Draft>) => setDraft((current) => ({ ...current, ...next }));
 
+  const changeConnection = (next: Pick<Draft, "connectionId"> | Pick<Draft, "image">) => {
+    patch({ ...next, inline: { ...draft.inline, modelId: "" } });
+  };
+
   const save = async () => {
+    if (!connection) return;
     setSaving(true);
     try {
       const saved = await telegramClient.saveBot({
         bot: {
           id: draft.id,
-          agentType: draft.agentType,
-          authProfile: draft.authProfile,
+          agentType: connection.agentType,
+          authProfile: connection.id,
           image: draft.image,
           mcpServerIds: draft.mcpServerIds,
           sessionMode: draft.sessionMode,
           newSessionAction: draft.sessionMode === "threads" ? "archive" : draft.newSessionAction,
           sendDelaySeconds: draft.sendDelaySeconds,
+          inline: { ...draft.inline, modelId: draft.inline.modelId.trim() },
         },
         token,
       });
@@ -224,7 +231,7 @@ export function TelegramSection({
         )}
       >
         <Description>
-          Один бот работает в двух режимах: вы общаетесь с агентом в чате с ботом, а переписки с клиентами из Telegram Business сохраняются в Brigade.
+          Общайтесь с агентом в чате с ботом, сохраняйте переписки Telegram Business в Brigade и готовьте ответы через Telegram Inline.
           {" "}Updates получает инстанс через {" "}
           <span className="font-mono">{mode}</span>.
         </Description>
@@ -285,8 +292,8 @@ export function TelegramSection({
       {images && images.images.length > 0 && (
         <div className="flex flex-col gap-2">
           <FieldLabel>Docker-образ</FieldLabel>
-          <Select value={draft.image || BASE_IMAGE} onValueChange={(image) => patch({ image: image === BASE_IMAGE ? "" : image })}>
-            <SelectTrigger className="h-[41px] w-full"><SelectValue /></SelectTrigger>
+          <Select value={draft.image || BASE_IMAGE} disabled={saving} onValueChange={(image) => changeConnection({ image: image === BASE_IMAGE ? "" : image })}>
+            <SelectTrigger aria-label="Docker-образ" className="h-[41px] w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value={BASE_IMAGE}>Базовый ({images.defaultImage})</SelectItem>
               {images.images.map((image) => <SelectItem key={image.image} value={image.image}>{image.name || image.image}</SelectItem>)}
@@ -332,9 +339,34 @@ export function TelegramSection({
         ].map((step, index) => <div key={step.title} className="flex gap-3 py-3.5"><span className={step.ready ? "flex size-[22px] shrink-0 items-center justify-center rounded-full bg-success/15 text-success" : "flex size-[22px] shrink-0 items-center justify-center rounded-full bg-warning/15 text-xs font-semibold text-warning"}>{step.ready ? <Check className="size-3.5" /> : index + 1}</span><div className="min-w-0"><p className="text-[13px]">{step.title}</p><p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{step.hint}</p></div></div>)}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-2"><FieldLabel>Агент для чата и черновиков</FieldLabel><Select value={draft.authProfile} onValueChange={(id) => { const connection = connections.find((item) => item.id === id); if (connection) patch({ agentType: connection.agentType, authProfile: connection.id }); }}><SelectTrigger className="h-[41px] w-full"><SelectValue /></SelectTrigger><SelectContent>{connections.map((connection) => <SelectItem key={connection.id} value={connection.id}>{connection.name}</SelectItem>)}</SelectContent></Select></div>
+        <div className="space-y-2">
+          <FieldLabel>Агент для чата и черновиков</FieldLabel>
+          <Select value={draft.connectionId} disabled={saving || !connections.length} onValueChange={(connectionId) => changeConnection({ connectionId })}>
+            <SelectTrigger aria-label="Агент для чата и черновиков" className="h-[41px] w-full">
+              <SelectValue placeholder="Выберите подключение" />
+            </SelectTrigger>
+            <SelectContent>
+              {connections.map((connection) => <SelectItem key={connection.id} value={connection.id}>{connection.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {!connection && (draft.id || !connections.length) && (
+            <p role="alert" className="text-xs leading-relaxed text-muted-foreground">
+              {connections.length ? "Сохранённое подключение недоступно. Выберите другое." : "Нет доступных подключений агента."}
+            </p>
+          )}
+        </div>
         <div className="space-y-2"><FieldLabel>Отмена отправки</FieldLabel><Select value={String(draft.sendDelaySeconds)} onValueChange={(value) => patch({ sendDelaySeconds: Number(value) })}><SelectTrigger aria-label="Отмена отправки" className="h-[41px] w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="0">Без задержки</SelectItem><SelectItem value="5">5 секунд</SelectItem><SelectItem value="10">10 секунд</SelectItem></SelectContent></Select></div>
       </div>
+
+      <TelegramInlineForm
+        key={draft.id}
+        connection={{ agentType: connection?.agentType ?? "", authProfile: draft.connectionId, image: draft.image }}
+        value={draft.inline}
+        onChange={(inline) => patch({ inline })}
+        saving={saving}
+        username={selected?.username}
+        ownerConnected={selected?.ownerConnected ?? false}
+      />
 
       <div className="flex flex-col gap-2">
         <FieldLabel>{selected?.tokenSet ? "Новый BotFather token" : "BotFather token"}</FieldLabel>
@@ -343,7 +375,7 @@ export function TelegramSection({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button disabled={saving || !draft.agentType || (!draft.id && !token.trim())} onClick={() => void save()}>
+        <Button disabled={saving || !connection || (!draft.id && !token.trim())} onClick={() => void save()}>
           {saving && <Loader2 className="size-4 animate-spin" />}
           Сохранить
         </Button>

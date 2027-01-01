@@ -103,6 +103,11 @@ export class TelegramBot extends Message<TelegramBot> {
    */
   sendDelaySeconds?: number;
 
+  /**
+   * @generated from field: brigade.v1.TelegramInlineSettings inline = 19;
+   */
+  inline?: TelegramInlineSettings;
+
   constructor(data?: PartialMessage<TelegramBot>) {
     super();
     proto3.util.initPartial(data, this);
@@ -128,6 +133,7 @@ export class TelegramBot extends Message<TelegramBot> {
     { no: 16, name: "business_connected", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
     { no: 17, name: "business_can_reply", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
     { no: 18, name: "send_delay_seconds", kind: "scalar", T: 13 /* ScalarType.UINT32 */, opt: true },
+    { no: 19, name: "inline", kind: "message", T: TelegramInlineSettings },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): TelegramBot {
@@ -144,6 +150,104 @@ export class TelegramBot extends Message<TelegramBot> {
 
   static equals(a: TelegramBot | PlainMessage<TelegramBot> | undefined, b: TelegramBot | PlainMessage<TelegramBot> | undefined): boolean {
     return proto3.util.equals(TelegramBot, a, b);
+  }
+}
+
+/**
+ * @generated from message brigade.v1.TelegramInlineSettings
+ */
+export class TelegramInlineSettings extends Message<TelegramInlineSettings> {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled = false;
+
+  /**
+   * @generated from field: string model_id = 2;
+   */
+  modelId = "";
+
+  /**
+   * @generated from field: string instruction = 3;
+   */
+  instruction = "";
+
+  constructor(data?: PartialMessage<TelegramInlineSettings>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "brigade.v1.TelegramInlineSettings";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "enabled", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
+    { no: 2, name: "model_id", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 3, name: "instruction", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): TelegramInlineSettings {
+    return new TelegramInlineSettings().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): TelegramInlineSettings {
+    return new TelegramInlineSettings().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): TelegramInlineSettings {
+    return new TelegramInlineSettings().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: TelegramInlineSettings | PlainMessage<TelegramInlineSettings> | undefined, b: TelegramInlineSettings | PlainMessage<TelegramInlineSettings> | undefined): boolean {
+    return proto3.util.equals(TelegramInlineSettings, a, b);
+  }
+}
+
+/**
+ * @generated from message brigade.v1.GetInlineModelsRequest
+ */
+export class GetInlineModelsRequest extends Message<GetInlineModelsRequest> {
+  /**
+   * @generated from field: string agent_type = 1;
+   */
+  agentType = "";
+
+  /**
+   * @generated from field: string auth_profile = 2;
+   */
+  authProfile = "";
+
+  /**
+   * @generated from field: string image = 3;
+   */
+  image = "";
+
+  constructor(data?: PartialMessage<GetInlineModelsRequest>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "brigade.v1.GetInlineModelsRequest";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "agent_type", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 2, name: "auth_profile", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 3, name: "image", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): GetInlineModelsRequest {
+    return new GetInlineModelsRequest().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): GetInlineModelsRequest {
+    return new GetInlineModelsRequest().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): GetInlineModelsRequest {
+    return new GetInlineModelsRequest().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: GetInlineModelsRequest | PlainMessage<GetInlineModelsRequest> | undefined, b: GetInlineModelsRequest | PlainMessage<GetInlineModelsRequest> | undefined): boolean {
+    return proto3.util.equals(GetInlineModelsRequest, a, b);
   }
 }
 

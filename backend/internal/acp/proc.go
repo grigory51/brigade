@@ -36,17 +36,27 @@ type ProcSpawner func(ctx context.Context) (AgentProc, error)
 // claude-agent-acp. Секреты (OAuth-токен, ExtraEnv) кладутся в env ЭТОГО процесса, не
 // наследуются посторонними exec'ами. Используется и демоном внутри контейнера, и
 // прямым local-режимом brigade.
-func spawnLocalProc(opts Options) (AgentProc, error) {
+func spawnLocalProc(ctx context.Context, opts Options) (AgentProc, error) {
 	bin := opts.AdapterCommand
 	if bin == "" {
 		bin = adapterBinary
 	}
-	// Субпроцесс не привязываем к ctx вызова: его жизнь равна жизни сессии, а не
-	// вызову конструктора. Остановка — через Signal/Kill.
-	cmd := exec.Command(bin)
+	var cmd *exec.Cmd
+	if opts.OneShot {
+		// Весь процессный граф принадлежит RPC. Не наследуем секреты демона
+		// и не направляем потенциально чувствительный stderr в его журнал.
+		cmd = exec.CommandContext(ctx, bin)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		cmd.Env = []string{}
+	} else {
+		// Обычная сессия переживает завершение создавшего её RPC.
+		cmd = exec.Command(bin)
+		cmd.Stderr = os.Stderr
+		cmd.Env = os.Environ()
+	}
 	cmd.Dir = opts.Cwd
-	cmd.Stderr = os.Stderr
-	cmd.Env = append(os.Environ(), opts.ExtraEnv...)
+	cmd.Env = append(cmd.Env, opts.ExtraEnv...)
 	if opts.OAuthToken != "" {
 		cmd.Env = append(cmd.Env, "CLAUDE_CODE_OAUTH_TOKEN="+opts.OAuthToken)
 	}
@@ -57,6 +67,7 @@ func spawnLocalProc(opts Options) (AgentProc, error) {
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		_ = stdin.Close()
 		return nil, fmt.Errorf("acp: stdout pipe: %w", err)
 	}
 	if err := cmd.Start(); err != nil {
@@ -82,6 +93,9 @@ func (p *localProc) Signal() error {
 	if p.cmd.Process == nil {
 		return nil
 	}
+	if p.cmd.SysProcAttr != nil && p.cmd.SysProcAttr.Setpgid {
+		return syscall.Kill(-p.cmd.Process.Pid, syscall.SIGTERM)
+	}
 	return p.cmd.Process.Signal(syscall.SIGTERM)
 }
 
@@ -89,10 +103,19 @@ func (p *localProc) Kill() error {
 	if p.cmd.Process == nil {
 		return nil
 	}
+	if p.cmd.Cancel != nil {
+		return p.cmd.Cancel()
+	}
 	return p.cmd.Process.Kill()
 }
 
 func (p *localProc) Wait() error {
-	p.waitOnce.Do(func() { p.waitErr = p.cmd.Wait() })
+	p.waitOnce.Do(func() {
+		p.waitErr = p.cmd.Wait()
+		if p.cmd.Cancel != nil {
+			// Адаптер может завершиться по EOF раньше запущенного им CLI.
+			_ = p.cmd.Cancel()
+		}
+	})
 	return p.waitErr
 }

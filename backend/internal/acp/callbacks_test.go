@@ -2,12 +2,55 @@ package acp
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	acpsdk "github.com/coder/acp-go-sdk"
 
 	"github.com/grigory51/brigade/backend/internal/agui"
 )
+
+func TestOneShotRejectsCallbacksAndHistory(t *testing.T) {
+	c := &Client{
+		opts: Options{OneShot: true},
+		configOptions: []acpsdk.SessionConfigOption{
+			{Select: &acpsdk.SessionConfigOptionSelect{Id: "mode", CurrentValue: "bypassPermissions"}},
+		},
+		resolver: func(context.Context, agui.PermissionRequest) (string, error) {
+			t.Fatal("one-shot reached permission resolver")
+			return "", nil
+		},
+	}
+	for _, title := range []string{"shell", "mcp__brigade__render_ui"} {
+		resp, err := c.RequestPermission(t.Context(), acpsdk.RequestPermissionRequest{
+			ToolCall: acpsdk.ToolCallUpdate{Title: &title},
+			Options:  []acpsdk.PermissionOption{{OptionId: "allow", Kind: acpsdk.PermissionOptionKindAllowOnce}},
+		})
+		if err != nil || resp.Outcome.Cancelled == nil {
+			t.Fatalf("permission for %s: %+v, %v", title, resp, err)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "private")
+	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ReadTextFile(t.Context(), acpsdk.ReadTextFileRequest{Path: path}); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("read: %v", err)
+	}
+	if _, err := c.WriteTextFile(t.Context(), acpsdk.WriteTextFileRequest{Path: path, Content: "changed"}); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("write: %v", err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "original" {
+		t.Fatal("file modified by one-shot callback")
+	}
+	c.recordUserMessage("input")
+	c.emit(agui.Event{Type: agui.EventTextMessageContent, Delta: "reply"})
+	if _, seq := c.Status(); seq != 0 {
+		t.Fatalf("one-shot retained %d events", seq)
+	}
+}
 
 func TestRequestPermissionCommand(t *testing.T) {
 	tests := []struct {

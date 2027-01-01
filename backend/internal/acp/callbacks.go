@@ -21,6 +21,10 @@ import (
 // прерывать turn агента из-за отвалившегося клиента нельзя — состояние сессии должно
 // дойти до конца и сохраниться для resume.
 func (c *Client) SessionUpdate(ctx context.Context, params acpsdk.SessionNotification) error {
+	// Одноразовый запрос не должен материализовать файлы из результатов инструментов.
+	if c.opts.OneShot && params.Update.AgentMessageChunk == nil && params.Update.ConfigOptionUpdate == nil {
+		return nil
+	}
 	// translateUpdate читает и обновляет c.stream под c.mu; emit берёт c.mu сам,
 	// поэтому транслируем под мьютексом, а доставляем уже без него.
 	c.mu.Lock()
@@ -41,6 +45,10 @@ func (c *Client) SessionUpdate(ctx context.Context, params acpsdk.SessionNotific
 // selected. Если resolver не задан или вернул ошибку (клиент отключился, ctx отменён),
 // исход трактуется как cancelled согласно ACP-контракту.
 func (c *Client) RequestPermission(ctx context.Context, params acpsdk.RequestPermissionRequest) (acpsdk.RequestPermissionResponse, error) {
+	// Запрет действует и для встроенных инструментов, и при смене mode агентом.
+	if c.opts.OneShot {
+		return cancelledPermission(), nil
+	}
 	// Встроенные frontend-tools brigade ничего не исполняют в среде агента: они только
 	// передают декларативные аргументы клиенту, который показывает карточку. Для них
 	// системный permission-диалог не добавляет безопасности и ломает UX /note. Разрешаем
@@ -68,9 +76,7 @@ func (c *Client) RequestPermission(ctx context.Context, params acpsdk.RequestPer
 	// Вне WS-сеанса (resolver не привязан) разрешить интерактивное действие некому —
 	// отвечаем агенту cancelled, чтобы он корректно свернул turn.
 	if resolver == nil {
-		return acpsdk.RequestPermissionResponse{
-			Outcome: acpsdk.RequestPermissionOutcome{Cancelled: &acpsdk.RequestPermissionOutcomeCancelled{}},
-		}, nil
+		return cancelledPermission(), nil
 	}
 
 	req := agui.PermissionRequest{
@@ -113,9 +119,7 @@ func (c *Client) RequestPermission(ctx context.Context, params acpsdk.RequestPer
 	if err != nil {
 		// Отмена (клиент закрыл WS / ctx отменён) — отвечаем агенту cancelled, чтобы он
 		// корректно свернул turn.
-		return acpsdk.RequestPermissionResponse{
-			Outcome: acpsdk.RequestPermissionOutcome{Cancelled: &acpsdk.RequestPermissionOutcomeCancelled{}},
-		}, nil
+		return cancelledPermission(), nil
 	}
 	return selectedPermission(acpsdk.PermissionOptionId(optionID)), nil
 }
@@ -146,6 +150,12 @@ func ConfigValueAutoApproves(configID, value string) bool {
 
 func configValueAutoApproves(configID, value string) bool {
 	return configID == "mode" && (value == "agent-full-access" || value == "bypassPermissions")
+}
+
+func cancelledPermission() acpsdk.RequestPermissionResponse {
+	return acpsdk.RequestPermissionResponse{
+		Outcome: acpsdk.RequestPermissionOutcome{Cancelled: &acpsdk.RequestPermissionOutcomeCancelled{}},
+	}
 }
 
 func selectedPermission(optionID acpsdk.PermissionOptionId) acpsdk.RequestPermissionResponse {
@@ -181,6 +191,9 @@ func trustedBrigadeFrontendTool(call acpsdk.ToolCallUpdate) bool {
 // ReadTextFile обслуживает запрос агента на чтение файла. Путь обязан быть абсолютным
 // (требование ACP). Поддерживается частичное чтение по line/limit (1-based).
 func (c *Client) ReadTextFile(ctx context.Context, params acpsdk.ReadTextFileRequest) (acpsdk.ReadTextFileResponse, error) {
+	if c.opts.OneShot {
+		return acpsdk.ReadTextFileResponse{}, os.ErrPermission
+	}
 	if !filepath.IsAbs(params.Path) {
 		return acpsdk.ReadTextFileResponse{}, fmt.Errorf("acp: путь должен быть абсолютным: %s", params.Path)
 	}
@@ -197,6 +210,9 @@ func (c *Client) ReadTextFile(ctx context.Context, params acpsdk.ReadTextFileReq
 
 // WriteTextFile обслуживает запрос агента на запись файла, создавая недостающие каталоги.
 func (c *Client) WriteTextFile(ctx context.Context, params acpsdk.WriteTextFileRequest) (acpsdk.WriteTextFileResponse, error) {
+	if c.opts.OneShot {
+		return acpsdk.WriteTextFileResponse{}, os.ErrPermission
+	}
 	if !filepath.IsAbs(params.Path) {
 		return acpsdk.WriteTextFileResponse{}, fmt.Errorf("acp: путь должен быть абсолютным: %s", params.Path)
 	}
