@@ -284,6 +284,27 @@ func inlineFixture(t *testing.T, run func(context.Context, session.OneShotReques
 	return s, submit, captureInline(t, s)
 }
 
+func TestInlineDefaultInstruction(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		requests := make(chan session.OneShotRequest, 1)
+		_, submit, _ := inlineFixture(t, func(_ context.Context, req session.OneShotRequest) (string, error) {
+			requests <- req
+			return "ok", nil
+		})
+		submit(1, "Столица Мадагаскара?")
+		time.Sleep(inlineDebounce)
+		synctest.Wait()
+		if len(requests) != 1 {
+			t.Fatal("expected one inline request")
+		}
+		req := <-requests
+		if req.Prompt != "Столица Мадагаскара?" || !strings.Contains(req.Instruction, "Telegram Inline") ||
+			!strings.Contains(req.Instruction, "Столица Мадагаскара — Антананариву.") {
+			t.Fatal("expected a standalone answer example in the default instruction")
+		}
+	})
+}
+
 func TestInlineDebounceAndCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		started := make(chan string, 4)

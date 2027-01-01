@@ -144,7 +144,10 @@ func (s *Service) runInline(ctx context.Context, state *inlineState, bot store.T
 	if ctx.Err() == nil {
 		instruction := bot.Inline.Instruction
 		if instruction == "" {
-			instruction = "Подготовь краткий ответ для отправки в Telegram. Верни только текст без разметки. Не используй инструменты и не обращайся к файлам."
+			instruction = "Ты пишешь сообщение для Telegram Inline. Собеседник увидит только твой ответ, но не исходный запрос. " +
+				"Отвечай кратко. Включай в ответ достаточно контекста, чтобы было понятно, о чём речь. " +
+				"Пример запроса: Столица Мадагаскара? Пример ответа: Столица Мадагаскара — Антананариву. " +
+				"Если просят написать или перевести сообщение, верни только готовый текст. Не используй разметку, инструменты и файлы."
 		}
 		answer, err := s.registry.RunOneShot(ctx, session.OneShotRequest{
 			UserID: bot.UserID, AgentType: bot.AgentType, AuthProfile: bot.AuthProfile, Image: bot.Image,
